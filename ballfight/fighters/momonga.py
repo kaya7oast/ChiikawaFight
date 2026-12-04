@@ -190,7 +190,7 @@ class MomongaFighter(BaseFighter):
                 landed = False
                 for e in living:
                     if math.hypot(e.x - self.x, e.y - self.y) <= self.slam_radius + e.radius:
-                        if e.receive_damage(25.0, self, world):
+                        if e.receive_damage(24.0, self, world):
                             landed = True
                 self.register_attack(landed, world)
             return
@@ -235,7 +235,7 @@ class MomongaFighter(BaseFighter):
                 play_voice("momonga_ushya", "momonga_silly", cooldown=2.5)
             if self.jump_count % 3 == 0:
                 target_enemy = random.choice(living) if living else self
-                world["hazards"].append(MomongaDekatsuyo(target_enemy.x, target_enemy.y, self,
+                world["hazards"].append(MomongaDekatsuyo(target_enemy.x, target_enemy.y, self, damage=72.0,
                                                           on_done=self.dekatsuyo_done))
                 play_voice("momonga_scream", cooldown=0)
 

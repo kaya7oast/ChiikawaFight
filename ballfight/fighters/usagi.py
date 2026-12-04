@@ -146,9 +146,9 @@ class UsagiFighter(BaseFighter):
             self.dmg_taken_mult = 0.70  # Takes 30% less damage
             self.afterimages.append((self.x, self.y, 0.16))
             if self.move_and_bounce(dt, speed_override=750.0):
-                # every 3rd wall bump he homes in on an enemy instead of bouncing randomly
+                # every 4th wall bump he homes in on an enemy instead of bouncing randomly
                 self.crazy_wall_hits += 1
-                if self.crazy_wall_hits % 3 == 0 and living:
+                if self.crazy_wall_hits % 4 == 0 and living:
                     tgt = min(living, key=lambda e: math.hypot(e.x - self.x, e.y - self.y))
                     ang = math.atan2(tgt.y - self.y, tgt.x - self.x)
                     self.vx, self.vy = math.cos(ang) * 750.0, math.sin(ang) * 750.0

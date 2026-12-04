@@ -25,7 +25,7 @@ class AnokoFighter(BaseFighter):
                 the target on each swipe, 22 damage each).
     - Attack 2: Pounces toward enemy, swings them around, and throws them into a wall (20 damage,
                 dazed for 4s).
-    - Attack 3: Giant Tail Swipe (0.5s startup, can move throughout, radius = 1/5th map): spins once
+    - Attack 3: Giant Tail Swipe (0.5s startup, can move throughout, radius = 1/4.5 of map): spins once
                 (15 dmg), pauses 0.4s, spins again (15 dmg). The tail swats away (destroys) any
                 enemy projectiles inside its radius while spinning.
     - Passive Medusa Stare: Every 2 attacks, 2.0s after finishing the 2nd attack, Anoko channels
@@ -52,7 +52,7 @@ class AnokoFighter(BaseFighter):
         self.throw_vx = 0.0
         self.throw_vy = 0.0
         self.hit_targets = set()
-        self.tail_spin_radius = int(ARENA_SIZE / 5.0) + self.radius
+        self.tail_spin_radius = int(ARENA_SIZE / 4.5) + self.radius
         self.tail_spins_left = 0
 
     def _finish_main_attack(self):

@@ -1,7 +1,7 @@
 """
 Kurimanju (250 HP, 2.85s attack cooldown, 2-move cycle)
-- Attack 1 BURP: drinks, then TWO shockwaves hit the whole arena (0.4s apart). Each: closer =
-  more damage (20 -> 5) and more knockback.
+- Attack 1 BURP: drinks, then THREE shockwaves hit the whole arena (0.4s apart). Each: closer =
+  more damage (15 -> 5) and more knockback.
 - Attack 2 STICK SWIPE: lunges in and swipes: 5-17 dmg (longer lunge = more damage), heavy knockback (wall slams hurt 3-9
   depending on speed), and dazes for 3s (enemy attack bar fills 50% slower).
 - Passive BEER: every 10s drinks a beer, 30% each good / 20% each bad effect until the next beer:
@@ -84,6 +84,7 @@ class KurimanjuFighter(BaseFighter):
         self.target = None
         self.swipe_done = False
         self.dash_dist = 0.0
+        self.burps_left = 0
 
     # ---- passive ----
     def drink_beer(self, world):
@@ -105,7 +106,7 @@ class KurimanjuFighter(BaseFighter):
                 continue
             d = math.hypot(e.x - self.x, e.y - self.y)
             close = max(0.0, min(1.0, 1.0 - d / (ARENA_DIAG * 0.85)))
-            e.receive_damage((5 + 15 * close) * self.dmg_mult, self, world)
+            e.receive_damage((5 + 10 * close) * self.dmg_mult, self, world)
             if d > 0:
                 push = 200 + 700 * close
                 e.apply_knockback((e.x - self.x) / d * push, (e.y - self.y) / d * push, self)
@@ -132,13 +133,18 @@ class KurimanjuFighter(BaseFighter):
                 self.do_burp(living, world)
                 self.state = "BURP_ECHO"
                 self.state_timer = 0.4
+                self.burps_left = 2
             return
 
-        if self.state == "BURP_ECHO":  # second shockwave
+        if self.state == "BURP_ECHO":  # echo shockwaves (2 more)
             self.state_timer -= dt
             if self.state_timer <= 0:
                 self.do_burp(living, world)
-                self.state = "ROAM"
+                self.burps_left -= 1
+                if self.burps_left > 0:
+                    self.state_timer = 0.4
+                else:
+                    self.state = "ROAM"
             return
 
         if self.state == "SWIPE_DASH":

@@ -203,9 +203,11 @@ class ChiikawaHachiwareTeam:
         if not self.chiikawa.alive and self.hachiware.alive and not self.hachiware.avenge_applied:
             self.hachiware.avenge_applied = True
             self.hachiware.bonus_dmg += 10
+            self.hachiware.hp = min(self.hachiware.max_hp, self.hachiware.hp + 15.0)
         elif not self.hachiware.alive and self.chiikawa.alive and not self.chiikawa.avenge_applied:
             self.chiikawa.avenge_applied = True
             self.chiikawa.bonus_dmg += 10
+            self.chiikawa.hp = min(self.chiikawa.max_hp, self.chiikawa.hp + 15.0)
 
         busy = any(f.alive and f.state in ("READY", "CHARGE", "SPIN") for f in self.fighters)
         can_progress_cd = any(f.alive and f.stun_timer <= 0 and not f.grabbed_by for f in self.fighters)
