@@ -1,6 +1,6 @@
 """
 Siren (team: 1 Siren + 2 small mermaids; the team loses when the Siren dies)
-SIREN - 150 HP, 2.85s attack cooldown, 2-move cycle
+SIREN - 220 HP, 2.85s attack cooldown, 2-move cycle
 - Attack 1 SING: slows down and sings for 1s, then 2 vines grow out of the walls. A vine whips
   any enemy that gets close (10 dmg), then withers. Vines can't be targeted.
 - Attack 2 TAIL SLAM: shockwave across the whole arena (like Kurimanju's burp), damage
@@ -8,7 +8,7 @@ SIREN - 150 HP, 2.85s attack cooldown, 2-move cycle
 - Passive FLOOD: every 15s the arena floods for 5s: enemy attack bars fill 10% slower, vines get
   +20% range and +5 dmg, and the Siren takes 10% less damage.
 MERMAIDS - 40 HP each. Every 5s each mermaid rams an enemy for 9 dmg.
-- If all mermaids die: the Siren heals 50 HP and gets +10 dmg on all her attacks.
+- If all mermaids die: the Siren heals 70 HP and gets +10 dmg on all her attacks.
 """
 import math
 import random
@@ -312,7 +312,7 @@ class SirenFighter(BaseFighter):
     COLLIDE_STATES = {"ROAM", "SING"}
 
     def __init__(self, x, y):
-        super().__init__("SIREN", x, y, hp=200 / HP_MULT, color=SIREN_TEAL, radius=34, speed=190.0)
+        super().__init__("SIREN", x, y, hp=220 / HP_MULT, color=SIREN_TEAL, radius=34, speed=190.0)
         self.cd_max = 2.85
         self.cd_timer = 0.0
         self.attack_index = 0
@@ -494,8 +494,8 @@ class SirenTeam:
             self.mermaid_bonus_given = True
             s.bonus = 10.0
             s.type = "SIREN_ENRAGED"  # swap to the angry picture
-            s.hp = min(s.max_hp, s.hp + 50.0)
-            world["popups"].append(FloatingPopup(s.x, s.y - 50, "+50  ENRAGED!", (235, 80, 70), WHITE, 20, 1.4))
+            s.hp = min(s.max_hp, s.hp + 70.0)
+            world["popups"].append(FloatingPopup(s.x, s.y - 50, "+70  ENRAGED!", (235, 80, 70), WHITE, 20, 1.4))
             world["effects"].append(RingEffect(s.x, s.y, s.radius + 30, (235, 80, 70)))
 
         for f in self.fighters:

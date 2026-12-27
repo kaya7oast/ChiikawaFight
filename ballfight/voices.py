@@ -27,7 +27,7 @@ def init_voices():
         pass
     for fname in os.listdir(SOUND_DIR):
         stem, ext = os.path.splitext(fname)
-        if ext.lower() not in (".ogg", ".wav"):
+        if ext.lower() not in (".ogg", ".wav", ".mp3"):
             continue
         try:
             snd = pygame.mixer.Sound(os.path.join(SOUND_DIR, fname))
@@ -38,7 +38,11 @@ def init_voices():
     print(f"[Voices] loaded {len(_SOUNDS)} clips")
 
 
-def play_voice(*names, cooldown=0.8):
+def has_voice(name):
+    return name in _SOUNDS
+
+
+def play_voice(*names, cooldown=0.8, maxtime=0):
     """Play one of the given clips at random (only ones that exist). Speaker cooldown in seconds."""
     if SETTINGS["mute"]:
         return
@@ -51,4 +55,4 @@ def play_voice(*names, cooldown=0.8):
     if now - _last_spoke.get(speaker, -99) < cooldown:
         return
     _last_spoke[speaker] = now
-    _SOUNDS[name].play()
+    _SOUNDS[name].play(maxtime=maxtime)

@@ -28,7 +28,7 @@ class SelectMenu:
         self.active = ("LEFT", 0)
         self.hits = []      # (rect, action) built each draw
         self.flash = {}     # action -> timer
-        self.intro_on = True  # play the character cut-in + demo before each match
+        self.intro_on = False  # play the character cut-in + demo before each match
 
     # ---------- what the game reads ----------
     def count(self, side):

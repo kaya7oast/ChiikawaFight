@@ -4,6 +4,7 @@ Goblins (4 x 100 HP, one shared 1.8s attack bar) - thieves
 - GANG UP: everyone piles on for a second (4 dmg a bite) and the victim's attack bar crawls.
 - ROCKS: each lobs a stone at a marked spot (10 dmg).
 - Passive SCATTER: right after stealing they run 60% faster and take 30% less damage.
+- Passive REVENGE: when one goblin falls, a random survivor heals 25.
 Pictures: goblin.png for all four, or goblin_1.png ... goblin_4.png.
 """
 import math
@@ -88,6 +89,18 @@ class GoblinTeam(SquadTeam):
 
     def make(self, i, x, y):
         return Gob(i, x, y)
+
+    def update(self, dt, enemies, world):
+        down = sum(not f.alive for f in self.fighters)
+        for _ in range(down - getattr(self, "down", 0)):     # one falls: a random survivor gets 25 HP
+            left = [f for f in self.fighters if f.alive]
+            if left:
+                f = random.choice(left)
+                f.hp = min(f.max_hp, f.hp + 25)
+                world["popups"].append(FloatingPopup(f.x, f.y - 36, "+25", HP_GREEN, WHITE, 24, 1.0))
+                SFX_HEAL.play()
+        self.down = down
+        super().update(dt, enemies, world)
 
     def step_rob(self, dt, crew, tgt, living, world):
         if "who" not in self.m:

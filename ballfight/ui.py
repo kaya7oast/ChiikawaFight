@@ -1,5 +1,6 @@
 """Team cards, HP bars, VS badge, winner banner, footer."""
 import math
+import random
 
 import pygame
 
@@ -179,6 +180,16 @@ def _dark(col, k=0.62):
     return tuple(int(v * k) for v in col[:3])
 
 
+def _faces(team):
+    """Who represents a team on the results card: squads send one random member, everyone else their main(s)."""
+    main = [f for f in team.fighters if f.core]
+    if len(main) <= 2:
+        return main
+    if getattr(team, "face", None) is None:
+        team.face = random.choice(main)
+    return [team.face]
+
+
 def draw_winner(surf, left, right, side, anim, label="WINS!"):
     """Results: each team keeps ITS side of the screen, in its own colour, with its own numbers under its own face."""
     anim -= 1.15   # let the K.O. moment play first
@@ -229,7 +240,7 @@ def draw_winner(surf, left, right, side, anim, label="WINS!"):
         t = get_font(15).render("WINNER" if won else "DEFEATED", True, INK if won else WHITE)
         surf.blit(t, t.get_rect(center=tag.center))
         # faces
-        shown = [f for f in team.fighters if f.core][:4]
+        shown = [f for st in getattr(team, "subs", [team]) for f in _faces(st)][:4]
         n = len(shown)
         r = {1: 40, 2: 33, 3: 25}.get(n, 21)
         step = min(r * 2 + 6, (w - 24 - r * 2) // max(1, n - 1))
@@ -252,8 +263,16 @@ def draw_winner(surf, left, right, side, anim, label="WINS!"):
             t = get_font(24).render(str(a), True, _dark(col))
             surf.blit(t, t.get_rect(center=(row.centerx, row.y + 32)))
         if anim > 0.9:
-            best = max(shown, key=lambda f: getattr(f, "dealt", 0))
-            txt = f"top hitter: {name_of(best)}" if n > 1 else f"{max(0, math.ceil(best.hp))} HP left" if won else "knocked out"
+            best = max([f for f in team.fighters if f.core], key=lambda f: getattr(f, "dealt", 0))
+            squad = [f for f in team.fighters if f.core]
+            if n > 1:
+                txt = f"top hitter: {name_of(best)}"
+            elif not won:
+                txt = "knocked out"
+            elif len(squad) > 2:
+                txt = f"{sum(f.alive for f in squad)} of {len(squad)} still standing"
+            else:
+                txt = f"{max(0, math.ceil(best.hp))} HP left"
             t = fit_font(txt, w - 24, 15, 9).render(txt, True, _dark(col))
             surf.blit(t, t.get_rect(center=(box.centerx, box.bottom - 24)))
         pygame.draw.rect(surf, DEKATSUYO_GOLD if won else _dark(col, 0.8), box, 6 if won else 3, border_radius=22)

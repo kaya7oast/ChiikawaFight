@@ -129,11 +129,22 @@ SFX_EVENT = _Sfx("event", SFX_WARN)
 SFX_ALARM = _Sfx("alarm", SFX_WARN)
 SFX_CLICK = _Sfx("click", SFX_SEED)
 SFX_CHEER = _Sfx("cheer", None, 0.5)
+SFX_PAJAMA_SONG = _Sfx("pajama_song", None, 1.0)
+SFX_PAJAMA_SHORT = _Sfx("pajama_short", None, 1.0)
+
+
+def duck_music(on):
+    """Turn the background music down while somebody sings over it."""
+    try:
+        pygame.mixer.music.set_volume(0.0 if SETTINGS["mute"] else 0.08 if on else 0.42)
+    except Exception:
+        pass
 
 
 def play_music(track, loop=True):
     """menu / battle / boss / victory. Does nothing if that track is already on."""
     if SETTINGS["track"] == track:
+        duck_music(False)
         return
     SETTINGS["track"] = track
     try:

@@ -16,7 +16,7 @@ from ..audio import *
 from ..effects import *
 from ..drawing import *
 from ..registry import register_sprite, register_roster
-from ..voices import play_voice
+from ..voices import play_voice, has_voice
 from ..juice import Shock
 from .squad import SquadMember, SquadTeam
 
@@ -33,6 +33,15 @@ def draw_note(surf, x, y, col, s=1.0, rot=0.0):
         pygame.draw.line(surf, c, (x + r - 1, y), (tx, ty), 3 + w)
         pygame.draw.line(surf, c, (tx, ty), (tx + 10 * s, ty + 9 * s), 4 + w)
         pygame.draw.circle(surf, c, (x, y), r + w // 2)
+
+
+def sing(short=False):
+    """sounds/pajama_song.(ogg/mp3/wav) if you have added one, otherwise the little tune written for this game.
+    (The old pajama_party.ogg clip is Usagi's voice, so it is not used.)"""
+    if has_voice("pajama_song"):
+        play_voice("pajama_song", cooldown=3 if short else 0, maxtime=1500 if short else 6200)
+    else:
+        (SFX_PAJAMA_SHORT if short else SFX_PAJAMA_SONG).play()
 
 
 class NoteShot:
@@ -91,7 +100,7 @@ class PajamaTeam(SquadTeam):
 
     def begin(self, world):
         if self.move == "sing":
-            play_voice("pajama_party", cooldown=6)
+            sing(short=True)
         SFX_EVENT.play()
 
     def beat(self):
@@ -175,5 +184,5 @@ class PajamaTeam(SquadTeam):
 
 
 for _t, _c, _n in zip(TYPES, COLS, ("Green", "Pink", "Purple", "White")):
-    register_sprite(_t, _c, image=_t.lower(), name=f"{_n} Pajama")
+    register_sprite(_t, _c, image=_t.lower(), name=f"{_n} Pajama", token="P")
 register_roster("PAJAMA", [("Pajama ", COLS[1]), ("Party", COLS[2])], PajamaTeam, bar_colors=(COLS[1], COLS[2]), portraits=TYPES)

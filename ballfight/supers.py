@@ -822,8 +822,14 @@ class PajamaSuper(Super):
         self.from_ = [(f.x, f.y) for f in self.band]
         self.hold(*self.band, armor=0.4)
         self.k, self.lane, self.boom = -1, None, []       # boom: [lane, time left]
-        play_voice("pajama_party", cooldown=0)
+        from .fighters.pajama import sing
+        duck_music(True)
+        sing()
         say(world, "Watch the dancers: whoever jumps, their lane is next!", (255, 200, 226))
+
+    def release(self, world):
+        duck_music(False)
+        super().release(world)
 
     def lane_rect(self, i):
         w = ARENA_RECT.width / len(self.band)
