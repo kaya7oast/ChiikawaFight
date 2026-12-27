@@ -1,5 +1,5 @@
 """
-Ode (350 HP, 2.1s attack bar, 3-move cycle) - big, slow and gentle, until you upset him
+Ode (400 HP, 2.1s attack bar, 3-move cycle) - big, slow and gentle, until you upset him
 - THUMP: one heavy stomp. The shockwave only hurts where the ring is (18 dmg), and it is slow enough to miss.
 - ROLL: tucks in and rolls for 1.7s, bouncing off walls: 13 dmg and a big shove per hit.
 - BOULDER: throws a huge rock at a marked spot (23 dmg, wide).
@@ -95,7 +95,7 @@ class Boulder:
 
 class OdeFighter(BaseFighter):
     def __init__(self, x, y):
-        super().__init__("ODE", x, y, hp=350, color=MOSS, radius=41, speed=140.0)
+        super().__init__("ODE", x, y, hp=400 / HP_MULT, color=MOSS, radius=41, speed=140.0)
         self.cd_max, self.cd_timer, self.idx = 2.1, 0.0, 0
         self.cds, self.dir, self.mood, self.roll, self.move = {}, (1.0, 0.0), 0, 0.0, None
 

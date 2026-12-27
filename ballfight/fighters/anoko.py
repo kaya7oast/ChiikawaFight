@@ -30,7 +30,7 @@ class AnokoFighter(BaseFighter):
                 enemy projectiles inside its radius while spinning.
     - Passive Medusa Stare: Every 2 attacks, 2.0s after finishing the 2nd attack, Anoko channels
                 a 1.2s cone-shaped Medusa stare while continuing to move. Anyone caught in the cone
-                takes 10 damage and is stunned in place for 1.0s (with their attack bar frozen).
+                takes 15 damage and is stunned in place for 1.0s (with their attack bar frozen).
     """
     def __init__(self, x, y):
         super().__init__("ANOKO", x, y, hp=320, color=ANOKO_CREAM, radius=40, speed=195.0)
@@ -109,7 +109,7 @@ class AnokoFighter(BaseFighter):
                     if dist <= self.cone_length + e.radius:
                         ang_diff = abs((math.atan2(dy, dx) - self.weapon_angle + math.pi) % math.tau - math.pi)
                         if ang_diff <= self.cone_half_angle:
-                            e.receive_damage(10.0, self, world)
+                            e.receive_damage(15.0, self, world)
                             e.apply_stun(1.0, world)
                 self.state = "ROAM"
             return
@@ -129,14 +129,14 @@ class AnokoFighter(BaseFighter):
                 self.clamp_to_walls()
 
                 SFX_CLAW.play()
-                world["effects"].append(ClawSlashEffect(self.x, self.y, self.weapon_angle))
+                world["effects"].append(ClawSlashEffect(self.x, self.y, self.weapon_angle, reach=1.35))
                 for e in living:
                     if e.in_air:
                         continue
                     dx, dy = e.x - self.x, e.y - self.y
                     dist = math.hypot(dx, dy)
                     ang_diff = abs((math.atan2(dy, dx) - self.weapon_angle + math.pi) % math.tau - math.pi)
-                    if dist <= self.radius + e.radius + 72 and ang_diff <= 0.78:
+                    if dist <= self.radius + e.radius + CLAW_REACH and ang_diff <= 0.78:
                         e.receive_damage(22.0, self, world)
                 if self.slashes_left <= 0:
                     self._finish_main_attack()
@@ -297,6 +297,7 @@ class AnokoFighter(BaseFighter):
             draw_dashed_circle(surf, MEDUSA_PURPLE, (cx, cy), self.radius + 6, 3, 16)
 
 
+CLAW_REACH = 97.0     # how far past his body the claws hit (72 + 35%)
 TAIL_SPIN_TIME = 0.3  # seconds for one full tail spin
 _TAIL_CACHE = {}
 

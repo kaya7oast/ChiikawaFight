@@ -4,6 +4,7 @@ The Witch (260 HP, 2.3s attack bar, 3-move cycle) - body-swap trickery
   45% of the damage aimed at her lands on the victim instead.
 - HEX: three slow homing orbs, 7 dmg each, and each one knocks the victim's attack bar back a bit.
 - MAD DASH: she sprints at the foe cackling: 12 dmg and a big shove. Two tries.
+- SUPER: see Effigy below.
 Picture: witch.png
 """
 import math
@@ -15,7 +16,9 @@ from ..config import *
 from ..audio import *
 from ..effects import *
 from ..drawing import *
-from ..juice import Shock
+from ..assets import get_avatar
+from ..fonts import get_font
+from ..juice import Shock, HitSpark
 from ..teams import register_solo
 from .base import BaseFighter
 
@@ -114,6 +117,145 @@ class HexOrb:
         pygame.draw.circle(surf, (236, 214, 255), (x - 3, y - 3), 3)
 
 
+_GREY = {}
+
+
+def grey_avatar(typ, d):
+    key = (typ, int(d))
+    if key not in _GREY:
+        img = get_avatar(typ, d)
+        if img is None:
+            return None
+        try:
+            g = pygame.transform.grayscale(img)
+        except AttributeError:              # older pygame: just wash the colour out
+            g = img.copy()
+            g.fill((60, 60, 60, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        g.fill((176, 172, 190, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        _GREY[key] = g
+    return _GREY[key]
+
+
+class Effigy(BaseFighter):
+    """
+    The Witch's super: a grey copy of one foe, stuck in the middle of the arena for 22s. Everyone can hit it (even
+    the one it copies!) and 70% of whatever it takes goes to the real one. Nothing moves it. It steps out (clock paused) while Kani is
+    using the middle to read, or for her super.
+    """
+    core = hud = False
+    TIME, SHARE = 22.0, 0.70
+
+    def __init__(self, owner, foe, x, y):
+        super().__init__(foe.type, x, y, hp=1, color=(150, 146, 162), radius=max(32, foe.radius), speed=0.0)
+        self.owner, self.foe, self.home = owner, foe, (float(x), float(y))
+        self.left, self.away, self.t, self.team_ref = self.TIME, False, 0.0, foe.team_ref
+        self.zap = 0.0
+        self.vx = self.vy = 0.0
+
+    @property
+    def alive(self):
+        return self.left > 0 and not self.away
+
+    # nothing sticks to it
+    def apply_knockback(self, *a, **k):
+        pass
+
+    def apply_stun(self, *a, **k):
+        pass
+
+    def apply_daze(self, *a, **k):
+        pass
+
+    def clamp_to_walls(self):
+        return True              # so anything "thrown into a wall" lands straight away
+
+    def receive_damage(self, amount, attacker, world):
+        if not self.alive:
+            return False
+        self.squash = 0.22
+        world["effects_top"].append(HitSpark(self.x, self.y, 100, "white", 0.28))
+        for _ in range(5):
+            world["particles"].append(Particle(self.x, self.y, PURPLE, 150))
+        self.zap = 0.3
+        if attacker is None or attacker.team_ref is self.foe.team_ref:
+            attacker = self.owner        # they hit their own copy: the Witch gets the credit
+        self.foe.receive_damage(amount * self.SHARE, attacker, world)
+        return True
+
+    def tick(self, dt, fighters, world):
+        self.t += dt
+        self.zap = max(0.0, self.zap - dt)
+        self.squash = max(0.0, self.squash - dt)
+        self.x, self.y = self.home
+        self.vx = self.vy = 0.0
+        self.grabbed_by = self.attached_by = None
+        if not self.owner.alive:
+            self.left = 0.0
+            return
+        if not self.foe.alive:                     # the real one is gone: copy a surviving teammate instead
+            mates = [f for f in fighters if f.alive and f.core and f.side_key == self.foe.side_key]
+            if not mates:
+                self.left = 0.0
+                return
+            self.foe = min(mates, key=lambda f: f.hp)
+            self.type, self.team_ref = self.foe.type, self.foe.team_ref
+        self.type = self.foe.type
+        sup = world.get("super")
+        reading = any(f.type == "KANI" and f.alive and (f.state in ("READ_MOVE", "READING") or (sup and sup.owner is f)) for f in fighters)
+        if reading != self.away:
+            self.away = reading
+            world["effects"].append(Shock(self.x, self.y, 70, PURPLE, 0.35))
+            if reading:
+                world["popups"].append(FloatingPopup(self.x, self.y - 50, "excuse me...", (170, 160, 190), WHITE, 15, 1.0))
+        if self.away:
+            return
+        self.left -= dt
+        if self.left <= 0:
+            world["effects"].append(Shock(self.x, self.y, 80, (150, 146, 162), 0.4))
+            return
+        for f in fighters:                         # solid and immovable: balls bounce off it
+            if not f.alive or f.in_air or f.grabbed_by or f.hidden or "update" in f.__dict__ or f.state not in f.COLLIDE_STATES:
+                continue
+            d = math.hypot(f.x - self.x, f.y - self.y)
+            gap = self.radius + f.radius
+            if 0 < d < gap:
+                nx, ny = (f.x - self.x) / d, (f.y - self.y) / d
+                f.x, f.y = self.x + nx * gap, self.y + ny * gap
+                s = f.bounce_speed()
+                f.vx, f.vy = nx * s, ny * s
+                f.squash = max(f.squash, 0.12)
+
+    def draw(self, surf, enemies=()):
+        if not self.alive:
+            return
+        cx, cy = int(self.x), int(self.y)
+        f = self.foe
+        if f.alive:                                # thread to the real one, bright when damage travels along it
+            pts = [(cx + (f.x - cx) * u / 14, cy + (f.y - cy) * u / 14 + math.sin(u * 1.2 + self.t * 6) * 5) for u in range(15)]
+            pygame.draw.lines(surf, (226, 170, 255) if self.zap > 0 else (150, 120, 176), False, pts, 5 if self.zap > 0 else 2)
+        rise = min(1.0, self.t / 0.5)
+        r = self.radius
+        pygame.draw.ellipse(surf, (70, 58, 86), (cx - r, cy + r * 0.62, r * 2, r * 0.6))
+        img = grey_avatar(self.type, r * 2)
+        if img is not None:
+            q = math.sin(self.squash * 34) * self.squash * 1.4
+            w, h = max(2, int(img.get_width() * (1 + q))), max(2, int(img.get_height() * rise * (1 - q)))
+            img = pygame.transform.scale(img, (w, h))
+            surf.blit(img, img.get_rect(midbottom=(cx, int(cy + r * 1.15))))
+            for k in range(-2, 3):                 # stitches
+                yy = cy + k * r * 0.26
+                pygame.draw.line(surf, (92, 66, 112), (cx + r * 0.42, yy - 4), (cx + r * 0.62, yy + 4), 3)
+                pygame.draw.line(surf, (92, 66, 112), (cx + r * 0.62, yy - 4), (cx + r * 0.42, yy + 4), 3)
+        k = self.left / self.TIME                  # time left
+        box = pygame.Rect(0, 0, r * 2 + 28, r * 2 + 28)
+        box.center = (cx, cy)
+        pygame.draw.arc(surf, PURPLE, box, math.pi / 2, math.pi / 2 + math.tau * k, 4)
+        t = get_font(13).render(f"{math.ceil(self.left)}", True, WHITE)
+        b = t.get_rect(center=(cx, cy + r + 20)).inflate(12, 4)
+        pygame.draw.rect(surf, (104, 72, 132), b, border_radius=8)
+        surf.blit(t, t.get_rect(center=b.center))
+
+
 class WitchFighter(BaseFighter):
     def __init__(self, x, y):
         super().__init__("WITCH", x, y, hp=260, color=HEXG, radius=32, speed=220.0)
@@ -123,7 +265,10 @@ class WitchFighter(BaseFighter):
 
     # ---- body swap ----
     def swap_with(self, e, world):
+        e = getattr(e, "foe", e)       # hitting the grey copy swaps her with the real one
         self.unswap()
+        if not e.alive or e.in_air:
+            return
         if not self.grabbed_by and not e.grabbed_by and "update" not in e.__dict__:
             self.x, self.y, e.x, e.y = e.x, e.y, self.x, self.y
             self.clamp_to_walls()

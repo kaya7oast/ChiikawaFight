@@ -30,18 +30,18 @@ class DuoMemberFighter(BaseFighter):
 
     @property
     def charge_damage(self):
-        return 10 + self.bonus_dmg
+        return (10 + self.bonus_dmg) * 0.9
 
     @property
     def spin_damage(self):
-        return 15 + self.bonus_dmg
+        return (15 + self.bonus_dmg) * 0.9
 
     def complete_weeding(self):
         if self.target_weed and self.target_weed.alive:
             self.target_weed.alive = False
         self.target_weed = None
         self.bonus_dmg += 5
-        self.hp = min(self.max_hp, self.hp + 10.0)
+        self.hp = min(self.max_hp, self.hp + 15.0)
         SFX_WEED.play()
 
     def start_ready_stick(self, target):
@@ -91,7 +91,7 @@ class DuoMemberFighter(BaseFighter):
                 wx, wy = self.x, self.y
                 self.complete_weeding()
                 self.state = "ROAM"
-                world["popups"].append(FloatingPopup(wx, wy - 28, "+10", HP_GREEN, WHITE, 22))
+                world["popups"].append(FloatingPopup(wx, wy - 28, "+15", HP_GREEN, WHITE, 22))
                 for _ in range(12):
                     world["particles"].append(Particle(wx, wy, WEED_GREEN, 150))
             return

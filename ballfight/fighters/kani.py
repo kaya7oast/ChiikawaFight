@@ -1,11 +1,11 @@
 """
-Kani (250 HP, 2.95s attack cooldown, 3-move cycle)
+Kani (250 HP, 2.95s attack cooldown, 2-move cycle)
 - Attack 1 BOOK TOSS: 4 big books thrown in a cross (90 deg apart), each bounces off walls
   5 times, 10 dmg on hit.
-- Attack 2 READING: runs to the middle and reads; random letters fly at the enemy (6 dmg each).
+- Attack 2 READING: runs to the middle and reads; random letters fly at the enemy (4 dmg each).
   Takes 50% less damage while reading.
 - Passive MOMONGA ASSIST: every 15s Momonga charges across the arena (35 dmg).
-- Attack 3 CLAW SNIP: two frontal crab-claw snips (like Anoko's claws), each with a short
+- CLAW SNIP (not in her cycle any more; add "CLAW" back to CYCLE to restore it): two frontal crab-claw snips (like Anoko's claws), each with a short
   lunge toward the enemy, 12 dmg each.
 """
 import math
@@ -98,7 +98,7 @@ class LetterProjectile:
             return
         for e in enemies:
             if e.alive and not e.in_air and math.hypot(self.x - e.x, self.y - e.y) <= self.radius + e.radius:
-                e.receive_damage(6.0, self.owner, world)
+                e.receive_damage(4.0, self.owner, world)
                 self.alive = False
                 return
 
@@ -155,6 +155,8 @@ class SnipEffect:
 
 
 class KaniFighter(BaseFighter):
+    CYCLE = ("BOOKS", "READ")
+
     def __init__(self, x, y):
         super().__init__("KANI", x, y, hp=250, color=KANI_RED, radius=30, speed=225.0)
         self.cd_max = 2.95
@@ -265,13 +267,14 @@ class KaniFighter(BaseFighter):
             self.cd_timer += dt * self.cd_rate()
             if self.cd_timer >= self.cd_max:
                 self.cd_timer = 0.0
-                if self.attack_index == 0:
+                move = self.CYCLE[self.attack_index]
+                if move == "BOOKS":
                     aim = math.atan2(nearest.y - self.y, nearest.x - self.x)
                     volley = BookVolley()
                     for k in range(4):  # 4 books, 90 deg apart
                         world["projectiles"].append(BookProjectile(self.x, self.y, aim + k * math.tau / 4, self, volley, BOOK_COLORS[k]))
                     SFX_SPIN.play()
-                elif self.attack_index == 1:
+                elif move == "READ":
                     self.state = "READ_MOVE"
                     self.state_timer = 1.5
                 else:
@@ -279,7 +282,7 @@ class KaniFighter(BaseFighter):
                     self.snips_left = 2
                     self.snip_timer = 0.0
                     self.target = nearest
-                self.attack_index = (self.attack_index + 1) % 3
+                self.attack_index = (self.attack_index + 1) % len(self.CYCLE)
 
     def draw(self, surf, enemies):
         if not self.alive:

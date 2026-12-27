@@ -1107,91 +1107,35 @@ class OdeSuper(Super):
         _sprite(surf, o.type, o.x, o.y + math.sin(self.t * 5) * 4, r, 255, math.sin(self.t * 5) * 5)
 
 
-@super_move("WITCH", "VOODOO DOLL", "whatever happens to the doll...")
+@super_move("WITCH", "VOODOO COPY", "whatever happens to it...")
 class WitchSuper(Super):
-    """A giant doll of the foe appears. She throws the doll around, and the real one gets thrown around too."""
-    dur, dim, STEP = 5.0, 0.8, 0.62
+    """Raises a grey copy of a foe in the middle of the arena (fighters/witch.py: Effigy). The rest is up to her."""
+    dur, dim = 1.5, 0.75
 
     def start(self, enemies, world):
-        o = self.owner
-        self.hold(o, armor=0.3)
-        self.catch(enemies)
-        self.sx, self.sy = o.x, o.y
-        self.star = self.caught[0] if self.caught else None
-        self.dx, self.dy, self.tx, self.ty = ARENA_RECT.centerx, ARENA_RECT.centery, 0.0, 0.0
-        self.n, self.squeeze, self.flash = 0, 0.0, 0.0
-        play = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1)]
-        random.shuffle(play)
-        self.plan = play[:5]
-        say(world, "The Witch made a doll. It looks familiar...", (206, 170, 240))
-
-    def tick(self, dt, live, world):
-        from .fighters.witch import PURPLE
-        o, k = self.owner, min(1.0, self.t / 0.6)
-        o.x, o.y = self.sx + (ARENA_RECT.centerx - self.sx) * k, self.sy + (ARENA_RECT.bottom - 60 - self.sy) * k
-        self.flash = max(0.0, self.flash - dt)
-        n = int((self.t - 0.9) / self.STEP) + 1 if self.t > 0.9 else 0
-        if n > self.n and n <= len(self.plan):
-            self.n = n
-            self.dir = self.plan[n - 1]
-            self.hitdone = False
-            SFX_WHOOSH.play()
-        if 0 < self.n <= len(self.plan) and self.t < 0.9 + len(self.plan) * self.STEP:
-            u = ((self.t - 0.9) % self.STEP) / self.STEP
-            r = min(1.0, u / 0.4)
-            back = max(0.0, (u - 0.6) / 0.4)
-            self.tx, self.ty = self.dir[0] * 80 * r * (1 - back), self.dir[1] * 80 * r * (1 - back)
-            for i, e in enumerate(self.caught):              # the real thing copies the doll, only much further
-                if e.alive:
-                    e.x += self.dir[0] * 1150 * dt * (u < 0.45)
-                    e.y += self.dir[1] * 1150 * dt * (u < 0.45)
-                    e.clamp_to_walls()
-                    e.spin = getattr(e, "spin", 0) + 700 * dt * (u < 0.45)
-                    e.spin_sink, e.spin_at = 0.0, world["time"]
-            if u >= 0.4 and not self.hitdone:
-                self.hitdone, self.flash = True, 0.14
-                world["shake"] = max(world["shake"], 9)
-                SFX_HEAVY.play()
-                for e in self.caught:
-                    if e.alive:
-                        self.hit(e, 6.5 / max(1.0, len(self.caught) ** 0.4), world)
-                        world["effects"].append(Shock(e.x, e.y, 64, PURPLE, 0.3))
-        elif self.t >= 0.9 + len(self.plan) * self.STEP:
-            self.tx = self.ty = 0.0
-            self.squeeze = min(1.0, self.squeeze + dt * 1.4)
-
-    def finish(self, live, world):
-        if self.owner.alive:
-            boom(world, self.dx, self.dy, 180, (190, 130, 230), 15)
-            for e in self.caught:
-                if e.alive:
-                    boom(world, e.x, e.y, 110, (190, 130, 230), 15, False)
-                    self.hit(e, 19 / max(1.0, len(self.caught) ** 0.4), world, random.uniform(-900, 900), random.uniform(-900, 900), 2.0)
+        from .fighters.witch import Effigy
+        self.hold(self.owner, armor=0.3)
+        foes = [e for e in enemies if e.alive and e.core]
+        if not foes:
+            return
+        foe = max(foes, key=lambda e: e.hp)
+        x, y = ARENA_RECT.center
+        if any(d.left > 0 for d in world["effigies"]):      # the other side's Witch already has one there
+            x += 84
+        self.doll = Effigy(self.owner, foe, x, y)
+        world["effigies"].append(self.doll)
+        SFX_SPLASH.play()
+        world["effects"].append(Shock(x, y, 130, (176, 116, 222), 0.5))
+        say(world, f"The Witch made a copy of {name_of(foe)}. Do NOT hit it!", (206, 170, 240))
 
     def draw(self, surf):
-        x, y = self.dx + self.tx, self.dy + self.ty - 20
-        grow = min(1.0, self.t / 0.6)
-        for e in self.caught:                                # strings from the doll to the real ones
-            if e.alive:
-                pts = [(x + (e.x - x) * q / 12, y + (e.y - y) * q / 12 + math.sin(q + self.t * 10) * 7) for q in range(13)]
-                pygame.draw.lines(surf, (176, 116, 222), False, pts, 2)
-        glow(surf, x, y, 170 * grow, (120, 60, 170), 0.8)
-        if self.star is not None:
-            shown = [e for e in self.caught if e.alive] or [self.star]
-            typ = shown[int(self.t / self.STEP) % len(shown)].type
-            img = get_avatar(typ, 150)
-            if img:
-                s = grow * (1 - 0.25 * self.squeeze)
-                w, h = max(2, int(img.get_width() * s * (1 - 0.35 * self.squeeze))), max(2, int(img.get_height() * s * (1 + 0.1 * self.squeeze)))
-                img = pygame.transform.scale(img, (w, h))
-                if self.flash > 0:
-                    img.fill((120, 60, 140, 0), special_flags=pygame.BLEND_RGBA_ADD)
-                surf.blit(img, img.get_rect(center=(int(x), int(y))))
-                for k in range(-3, 4):                       # it is a doll: a row of big stitches
-                    yy = y + k * h * 0.11
-                    pygame.draw.line(surf, (92, 60, 110), (x + w * 0.24, yy - 5), (x + w * 0.36, yy + 5), 4)
-                    pygame.draw.line(surf, (92, 60, 110), (x + w * 0.36, yy - 5), (x + w * 0.24, yy + 5), 4)
         o = self.owner
+        x, y = ARENA_RECT.center
+        glow(surf, x, y, 150, (120, 60, 170), 0.9 * (1 - self.t / self.dur))
+        for i in range(8):
+            u = (self.t * 1.6 + i * 0.125) % 1
+            a = u * 5 + i
+            pygame.draw.circle(surf, (190, 130, 236), (int(o.x + (x - o.x) * u + math.cos(a) * 16), int(o.y + (y - o.y) * u + math.sin(a) * 16)), 6)
         _sprite(surf, o.type, o.x + math.sin(self.t * 30) * 3, o.y - abs(math.sin(self.t * 9)) * 9, o.radius * 1.25, 255, math.sin(self.t * 9) * 8)
 
 
@@ -1214,6 +1158,8 @@ def step_supers(world, teams, dt):
         cand = [f for f in t.fighters if f.core and f.alive and not f.in_air and not f.grabbed_by and f.stun_timer <= 0 and f.state in READY]
         if t.info["key"] == "DUO" and any(f.grabbed_by for f in t.fighters):
             continue
+        if t.info["key"] == "WITCH" and any(d.left > 0 and d.owner in t.fighters for d in world["effigies"]):
+            continue                    # one copy at a time: she saves the bar until it is gone
         if not cand:
             continue
         launch(world, t, cand[0], cls)

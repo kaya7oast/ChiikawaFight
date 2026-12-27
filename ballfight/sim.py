@@ -19,7 +19,7 @@ def new_world(demo=False, stage=None, events=True):
         "effects": [], "particles": [], "popups": [], "shake": 0.0,
         "effects_top": [], "pickups": [], "stage": stage or [], "cam": Camera(), "time": 0.0, "demo": demo,
         "event": None, "next_event": FIRST_EVENT, "events_on": events, "super": None, "cutin": None,
-        "wind": 0.0, "dim": 0.0, "log": [],
+        "effigies": [], "wind": 0.0, "dim": 0.0, "log": [],
     }
 
 
@@ -54,15 +54,30 @@ def step_battle(team_left, team_right, world, dt):
     was_alive = [f for f in all_fighters if f.alive]
     for f in all_fighters:
         f.update_status(dt, world)
-    team_left.update(dt, team_right.fighters, world)
-    team_right.update(dt, team_left.fighters, world)
+    # what each side can hit = the other side's fighters + any grey copy of them (the Witch's super)
+    lefts, rights = team_left.fighters, team_right.fighters
+    if world["effigies"]:
+        for f in lefts:
+            f.side_key = "LEFT"
+        for f in rights:
+            f.side_key = "RIGHT"
+        for d in world["effigies"]:
+            d.tick(dt, all_fighters, world)
+        world["effigies"] = [d for d in world["effigies"] if d.left > 0]
+        lefts = lefts + [d for d in world["effigies"] if d.foe in team_left.fighters]
+        rights = rights + [d for d in world["effigies"] if d.foe in team_right.fighters]
+        # ...and the copied side can hit its own copy by mistake too (not Kani: she fires from the middle)
+        own = [d for d in world["effigies"] if d.foe.type != "KANI"]
+        lefts, rights = lefts + [d for d in own if d not in lefts], rights + [d for d in own if d not in rights]
+    team_left.update(dt, rights, world)
+    team_right.update(dt, lefts, world)
 
     world["weeds"] = [w for w in world["weeds"] if w.alive]
     world["foods"] = [f for f in world["foods"] if f.alive]
 
     for key in ("floor", "projectiles", "hazards"):
         for obj in world[key]:
-            targets = team_left.fighters if obj.owner in team_right.fighters else team_right.fighters
+            targets = lefts if obj.owner in team_right.fighters else rights
             obj.update(dt, targets, world)
         world[key] = [o for o in world[key] if o.alive]
 
@@ -151,6 +166,8 @@ def _draw(frame, team_left, team_right, world, t, arena_surf, arena_pos):
     if sup and world["hazards"] and world["hazards"][0] is sup and getattr(sup, "under", False):
         sup.draw(frame)
 
+    for d in world["effigies"]:
+        d.draw(frame)
     all_fighters = team_left.fighters + team_right.fighters
     for f in all_fighters:
         if f.alive and not f.in_air and f not in held:

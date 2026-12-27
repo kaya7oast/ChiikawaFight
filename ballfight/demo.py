@@ -51,7 +51,6 @@ MOVES = {
               ("Study", "pauses to study, +7 dmg forever")],
     "KANI": [("Book Toss", "4 bouncing books in a cross"),
              ("Reading", "reads in the middle, letters fly"),
-             ("Claw Snip", "two lunging crab-claw snips"),
              ("Momonga Assist", "Momonga charges every 15s")],
     "CHIIKABU": [("Horn Charge", "rushes in, wall slams daze"),
                  ("Latch On", "sticks on and nibbles"),

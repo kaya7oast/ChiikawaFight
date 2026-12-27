@@ -57,7 +57,8 @@ class SlashLineEffect:
 
 
 class ClawSlashEffect:
-    def __init__(self, cx, cy, angle, color=ANOKO_CREAM):
+    def __init__(self, cx, cy, angle, color=ANOKO_CREAM, reach=1.0):
+        self.reach = reach
         self.cx = cx
         self.cy = cy
         self.angle = angle
@@ -77,8 +78,8 @@ class ClawSlashEffect:
             by = self.cy + math.sin(perp) * offset
             sx = bx + math.cos(self.angle) * 28
             sy = by + math.sin(self.angle) * 28
-            ex = bx + math.cos(self.angle) * 98
-            ey = by + math.sin(self.angle) * 98
+            ex = bx + math.cos(self.angle) * 98 * self.reach
+            ey = by + math.sin(self.angle) * 98 * self.reach
             pygame.draw.line(surf, self.color, (int(sx), int(sy)), (int(ex), int(ey)), 6)
             pygame.draw.line(surf, WHITE, (int(sx), int(sy)), (int(ex), int(ey)), 2)
 

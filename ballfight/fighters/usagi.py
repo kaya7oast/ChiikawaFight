@@ -25,7 +25,7 @@ class UsagiFighter(BaseFighter):
     - Attack 1: 3-hit spin (12 damage per hit), slightly tracking the enemy.
     - Attack 2: Spits 5 fast watermelon seeds toward the enemy (7 damage each, 1 wall bounce each).
     - Attack 3: "Yahoo!" bounce frenzy for 5.0s! Speeds up (2.3x), takes 30% less damage, and deals
-                14 damage whenever he collides with an enemy. +0.2s per dessert eaten since the
+                11.9 damage whenever he collides with an enemy. +0.2s per dessert eaten since the
                 last Yahoo! (resets after each one).
     - Passive Food: Every 2.0s, 30% chance for food to spawn. Usagi eats for 0.8s (pausing CD)
                     to heal +15 HP; enemies touching it first heal +1 HP.
@@ -172,7 +172,7 @@ class UsagiFighter(BaseFighter):
                 if e not in self.crazy_hit_cooldowns and not e.in_air:
                     if math.hypot(self.x - e.x, self.y - e.y) <= self.radius + e.radius + 6:
                         self.crazy_hit_cooldowns[e] = 0.25
-                        e.receive_damage(14.0, self, world)
+                        e.receive_damage(11.9, self, world)  # 14, -15%
 
             if self.state_timer <= 0:
                 self.state = "ROAM"

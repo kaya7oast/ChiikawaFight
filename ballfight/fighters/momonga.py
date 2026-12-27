@@ -149,7 +149,7 @@ class MomongaFighter(BaseFighter):
         super().__init__("MOMONGA", x, y, hp=250, color=MOMONGA_CYAN, radius=31, speed=215.0)
         self.cd_max = 3.2
         self.cd_timer = 0.0
-        self.air_duration = 1.7
+        self.air_duration = 1.5
         self.air_timer = 0.0
         self.air_homing_speed = 115.0
         self.jump_count = 0
@@ -190,7 +190,7 @@ class MomongaFighter(BaseFighter):
                 landed = False
                 for e in living:
                     if math.hypot(e.x - self.x, e.y - self.y) <= self.slam_radius + e.radius:
-                        if e.receive_damage(24.0, self, world):
+                        if e.receive_damage(18.0, self, world):
                             landed = True
                 self.register_attack(landed, world)
             return

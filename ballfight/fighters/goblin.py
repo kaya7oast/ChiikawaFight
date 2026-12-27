@@ -1,5 +1,5 @@
 """
-Goblins (4 x 82 HP, one shared 1.8s attack bar) - thieves
+Goblins (4 x 100 HP, one shared 1.8s attack bar) - thieves
 - ROB: two of them dart in, 9 dmg each, and pinch 9 SUPER from the target's bar. Then they leg it.
 - GANG UP: everyone piles on for a second (4 dmg a bite) and the victim's attack bar crawls.
 - ROCKS: each lobs a stone at a marked spot (10 dmg).
@@ -65,7 +65,7 @@ class Rock:
 
 class Gob(SquadMember):
     def __init__(self, i, x, y):
-        super().__init__(TYPES[i], x, y, 82, GOB, 21, 235.0)
+        super().__init__(TYPES[i], x, y, 100 / HP_MULT, GOB, 21, 235.0)
         self.dash = 0.0
 
     def update(self, dt, enemies, world):
