@@ -51,6 +51,83 @@ def init_fx():
             print(f"[FX Warning] {p}: {e}")
 
 
+_WATER = {}
+
+
+def whirl_frames():
+    """24 looping whirlpool frames (assets/fx/whirlpool.jpg + mask), cut up on first use."""
+    if "whirl" not in _WATER:
+        try:
+            d = os.path.join(ASSET_DIR, "fx")
+            sheet = pygame.image.load(os.path.join(d, "whirlpool.jpg")).convert()
+            alpha = pygame.image.load(os.path.join(d, "whirlpool_mask.png")).convert_alpha()   # white + alpha
+            w, h = alpha.get_size()
+            out = []
+            for i in range(24):
+                f = sheet.subsurface((i % 4 * w, i // 4 * h, w, h)).convert_alpha()
+                f.blit(alpha, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+                out.append(f)
+            _WATER["whirl"] = out
+        except Exception as e:
+            print(f"[FX Warning] whirlpool: {e}")
+            _WATER["whirl"] = []
+    return _WATER["whirl"]
+
+
+def spout_frames():
+    if "spout" not in _WATER:
+        try:
+            s = pygame.image.load(os.path.join(ASSET_DIR, "fx", "waterspout.png")).convert_alpha()
+            w = s.get_width() // 12
+            _WATER["spout"] = [s.subsurface((i * w, 0, w, s.get_height())) for i in range(12)]
+        except Exception as e:
+            print(f"[FX Warning] waterspout: {e}")
+            _WATER["spout"] = []
+    return _WATER["spout"]
+
+
+class Waterspout:
+    """The whirlpool erupts: a twisting column shoots up, holds, then collapses into spray."""
+    def __init__(self, x, y, h=430):
+        self.x, self.y, self.h = x, y, h
+        self.t, self.dur = 0.0, 1.15
+        self.life = 1.0
+        self.drops = []
+        for _ in range(46):
+            a = random.uniform(0, math.tau)
+            s = random.uniform(90, 400)
+            self.drops.append([x, y - random.uniform(0, 60), math.cos(a) * s, -random.uniform(320, 900), random.uniform(3, 8), random.uniform(0, 0.4)])
+
+    def update(self, dt):
+        self.t += dt
+        self.life = self.dur - self.t
+        for d in self.drops:
+            if self.t > d[5]:
+                d[0] += d[2] * dt
+                d[1] += d[3] * dt
+                d[3] += 1500 * dt
+
+    def draw(self, surf):
+        fr = spout_frames()
+        clip = surf.get_clip()
+        surf.set_clip(ARENA_RECT)
+        up = min(1.0, self.t / 0.16)
+        out = max(0.0, (self.t - 0.72) / 0.43)
+        if fr and out < 1:
+            img = fr[int(self.t * 26) % 12]
+            hh = max(4, int(self.h * (1 - (1 - up) ** 3)))
+            ww = max(4, int(img.get_width() * (1.15 - 0.95 * out)))
+            img = pygame.transform.scale(img, (ww, hh))
+            img.set_alpha(int(255 * (1 - out)))
+            surf.blit(img, img.get_rect(midbottom=(int(self.x), int(self.y) + 18)))
+        for x, y, vx, vy, r, t0 in self.drops:
+            if self.t > t0:
+                q = max(1, int(r * (1 - 0.6 * self.t / self.dur)))
+                pygame.draw.circle(surf, (70, 160, 214), (int(x), int(y)), q + 1)
+                pygame.draw.circle(surf, (226, 250, 255), (int(x) - 1, int(y) - 1), max(1, q - 1))
+        surf.set_clip(clip)
+
+
 class HitSpark:
     def __init__(self, x, y, size=130, sheet="yellow", life=0.32):
         self.x, self.y = x, y

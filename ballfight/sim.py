@@ -88,6 +88,9 @@ def step_fx(all_fighters, world, dt):
             f.hit_flash -= dt
         if f.squash > 0:
             f.squash -= dt
+        if getattr(f, "slip", 0) > 0:     # slipped on a spill: spin on the spot
+            f.slip -= dt
+            f.spin, f.spin_sink, f.spin_at = f.slip * 1030, 0.0, world["time"]
     world["shake"] = max(0.0, world["shake"] - 40.0 * dt)
 
 
@@ -97,6 +100,10 @@ def _pose(f, t):
     w = math.sin(q * 34) * q * 1.5
     breathe = math.sin(t * 5 + f.radius) * 0.022
     lean = max(-13.0, min(13.0, -(f.vx + f.kb_vx) * 0.034)) if f.state == "ROAM" else 0.0
+    if t - getattr(f, "spin_at", -9) < 0.06:   # being thrown around by a super (Siren's whirlpool)
+        lean, w = f.spin % 360, f.spin_sink
+        drawing.POSE[:] = [1 - w, 1 - w, lean]
+        return
     drawing.POSE[:] = [1 + w - breathe, 1 - w + breathe, lean]
 
 

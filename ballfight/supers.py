@@ -15,7 +15,7 @@ from .assets import get_avatar
 from .drawing import draw_ball_avatar
 from .effects import FloatingPopup, Particle
 from .fonts import get_font, fit_font
-from .juice import RAINBOW, HitSpark, Shock, Trail, glow, name_of, outlined, say
+from .juice import RAINBOW, HitSpark, Waterspout, whirl_frames, Shock, Trail, glow, name_of, outlined, say
 from .stages import FULL, star_poly
 from .voices import play_voice
 from .world_objects import DekatsuyoRunner
@@ -189,72 +189,186 @@ class DuoSuper(Super):
             _sprite(surf, self.types[i], *self.ends[i], 31, 120 if self.ghost[i] else 255, math.degrees(-self.ang) % 360)
 
 
-@super_move("MOMONGA", "LOOK AT ME!!!", "praise is mandatory")
+GIFT_COLS = [((255, 138, 160), (255, 244, 190)), ((130, 190, 250), (255, 255, 255)), ((255, 206, 96), (236, 96, 112)),
+             ((166, 216, 140), (255, 250, 230)), ((196, 160, 246), (255, 224, 120))]
+
+
+def draw_gift(surf, x, y, s, k, rot=0.0):
+    box, rib = GIFT_COLS[k % 5]
+    g = pygame.Surface((s + 8, s + 14), pygame.SRCALPHA)
+    r = pygame.Rect(4, 12, s, s)
+    pygame.draw.rect(g, box, r, border_radius=4)
+    pygame.draw.rect(g, rib, (r.centerx - 3, r.y, 6, s))
+    pygame.draw.rect(g, rib, (r.x, r.centery - 3, s, 6))
+    pygame.draw.rect(g, (74, 54, 84), r, 2, border_radius=4)
+    for d in (-1, 1):
+        pygame.draw.ellipse(g, rib, (r.centerx - 5 + d * 6, 3, 11, 10))
+        pygame.draw.ellipse(g, (74, 54, 84), (r.centerx - 5 + d * 6, 3, 11, 10), 2)
+    if rot:
+        g = pygame.transform.rotate(g, rot)
+    surf.blit(g, g.get_rect(center=(int(x), int(y))))
+
+
+def draw_bubble(surf, x, y, text, size=22, wob=0.0, drop=60):
+    t = fit_font(text, 210, size, 12).render(text, True, (62, 48, 80))
+    r = t.get_rect().inflate(26, 16)
+    r.center = (int(x), int(y))
+    up = y < FULL.top + 30        # no room above: hang it underneath instead
+    if up:
+        r.centery = int(y + 2 * drop)
+    r.clamp_ip(FULL.inflate(-12, -12))
+    tip = (int(x), r.top - 14 if up else r.bottom + 14)
+    for c, g in (((62, 48, 80), 3), (WHITE, 0)):
+        pygame.draw.polygon(surf, c, [(r.centerx - 11 - g, r.centery), (r.centerx + 11 + g, r.centery), (tip[0], tip[1] + (-g if up else g))])
+        pygame.draw.rect(surf, c, r.inflate(g * 2, g * 2), border_radius=16)
+    surf.blit(t, t.get_rect(center=(r.centerx, r.centery + int(math.sin(wob) * 2))))
+
+
+@super_move("MOMONGA", "PRAISE ME PARADE", "bring me presents. now.")
 class MomongaSuper(Super):
-    dur, dim = 3.5, 0.78
+    """
+    1. PRAISE ME!  Every foe is charmed into a fan (heart eyes, no attacking).
+    2. PARADE      Fans hop behind him in a line and hand over presents. Each one drains HP + SUPER from them
+                   and heals him, and his tower of gifts gets taller.
+    3. NOT ENOUGH! He throws a tantrum and hurls the whole tower back. More gifts = more damage.
+    """
+    dur, dim = 5.6, 0.45
+    WALK, RAGE = 0.75, 3.75
 
     def start(self, enemies, world):
         o = self.owner
-        self.sx, self.sy = o.x, o.y
-        self.cd = 0.0
-        self.hold(o, armor=0.2)
+        self.hold(o, armor=0.3)
+        self.fans = [e for e in enemies if e.core and e.alive and not e.in_air and not e.grabbed_by and not e.hidden]
+        for e in self.fans:
+            e.update = lambda *a, **k: None
+            e.kb_vx = e.kb_vy = 0.0
+        self.path = [(o.x, o.y)]
+        self.fly, self.stack, self.thrown = [], [], []
+        self.cd, self.gave, self.raged = 0.5, 0, False
+        self.a0 = math.atan2((o.y - ARENA_RECT.centery) / 1.1, o.x - ARENA_RECT.centerx)
+        self.base = (o.x, o.y)
         play_voice("momonga_silly", "momonga_ushya", cooldown=0)
+        say(world, "Momonga demands praise. Everyone, line up!", (190, 228, 255))
+
+    def release(self, world):
+        for e in getattr(self, "fans", ()):
+            e.__dict__.pop("update", None)
+            e.clamp_to_walls()
+        super().release(world)
 
     def tick(self, dt, live, world):
-        o, k = self.owner, min(1.0, self.t / 0.5)
-        o.x, o.y = self.sx + (ARENA_RECT.centerx - self.sx) * k, self.sy + (ARENA_RECT.centery - self.sy) * k
-        if self.t < 0.5:
-            return
-        self.cd -= dt
-        for e in live:
-            if e.in_air or e.grabbed_by:
-                continue
-            d = math.hypot(e.x - o.x, e.y - o.y) or 1
-            hold = o.radius + e.radius + 34
-            sp = (400 if d > hold else -60) * dt
-            sw = 105 * dt
-            e.x += (o.x - e.x) / d * sp - (o.y - e.y) / d * sw
-            e.y += (o.y - e.y) / d * sp + (o.x - e.x) / d * sw
-            e.cd_slow_timer = 0.2
-            e.clamp_to_walls()
-            if self.cd <= 0:
-                self.hit(e, 4, world)
-        if self.cd <= 0:
-            self.cd = 0.42
-            o.squash = 0.25
-            SFX_BOUNCE.play()
+        o = self.owner
+        fans = [e for e in self.fans if e.alive]
+        if self.t > self.WALK and self.t < self.RAGE:       # strut around the arena
+            p = self.t - self.WALK
+            a = self.a0 + p * 1.75
+            tx, ty = ARENA_RECT.centerx + math.cos(a) * 150, ARENA_RECT.centery + math.sin(a) * 165
+            k = min(1.0, p / 0.7)
+            o.x, o.y = self.base[0] + (tx - self.base[0]) * k, self.base[1] + (ty - self.base[1]) * k
+            if math.hypot(o.x - self.path[-1][0], o.y - self.path[-1][1]) > 4:
+                self.path.append((o.x, o.y))
+            for i, e in enumerate(fans):                    # conga line
+                back = len(self.path) - 1 - int((84 + i * 66) / 4.8)
+                gx, gy = self.path[max(0, back)]
+                d = math.hypot(gx - e.x, gy - e.y) or 1
+                s = min(d, 430 * dt)
+                e.x += (gx - e.x) / d * s
+                e.y += (gy - e.y) / d * s
+                e.clamp_to_walls()
+            self.cd -= dt
+            if self.cd <= 0 and fans and self.t < self.RAGE - 0.45:
+                self.cd = 0.27
+                e = fans[self.gave % len(fans)]
+                self.gave += 1
+                self.fly.append([e.x, e.y, 0.0, self.gave % 5])
+                self.hit(e, 3.0, world)
+                e.squash = 0.2
+                if e.team_ref:
+                    e.team_ref.meter = max(0.0, e.team_ref.meter - 4)
+                o.hp = min(o.max_hp, o.hp + 2)
+        for g in self.fly:
+            g[2] += dt / 0.4
+            if g[2] >= 1:
+                self.stack.append(g[3])
+                o.squash = 0.12
+                SFX_COIN.play()
+        self.fly = [g for g in self.fly if g[2] < 1]
+        if self.t >= self.RAGE and not self.raged:          # tantrum
+            self.raged = True
+            play_voice("momonga_scream", cooldown=0)
+            world["shake"] = max(world["shake"], 8)
+            self.cd = 0.55
+        if self.raged:
+            self.cd -= dt
+            if self.cd <= 0 and self.stack:
+                self.cd = max(0.05, 0.75 / max(6, self.gave))
+                e = fans[len(self.thrown) % len(fans)] if fans else random.choice(live)
+                self.thrown.append([o.x, o.y - 40 - len(self.stack) * 15, e, 0.0, self.stack.pop(), random.uniform(-300, 300)])
+                SFX_WHOOSH.play()
+                o.squash = 0.14
+        for g in self.thrown:
+            g[3] += dt / 0.26
+            if g[3] >= 1 and g[2] is not None:
+                e, g[2] = g[2], None
+                d = math.hypot(e.x - o.x, e.y - o.y) or 1
+                self.hit(e, 4.5, world, (e.x - o.x) / d * 190, (e.y - o.y) / d * 190)
+        self.thrown = [g for g in self.thrown if g[3] < 1]
+        if self.raged and not self.stack and not self.thrown and not self.fly and self.t < self.dur - 0.12:
+            self.t = self.dur - 0.12                        # nothing left to throw: wrap up
 
     def finish(self, live, world):
         o = self.owner
         if o.alive:
             SFX_CHEER.play()
-            play_voice("momonga_scream", cooldown=0)
-            boom(world, o.x, o.y, 230, (120, 200, 255), 14)
-            for e in live:
-                d = math.hypot(e.x - o.x, e.y - o.y) or 1
-                if d < 240:
-                    self.hit(e, 26, world, (e.x - o.x) / d * 1350, (e.y - o.y) / d * 1350, 2.0)
+            for e in self.fans:
+                if e.alive:
+                    boom(world, e.x, e.y, 110, (120, 200, 255), 12)
+                    d = math.hypot(e.x - o.x, e.y - o.y) or 1
+                    self.hit(e, 9, world, (e.x - o.x) / d * 1150, (e.y - o.y) / d * 1150, 2.0)
 
     def draw(self, surf):
-        o = self.owner
-        cone = pygame.Surface((300, 560))
-        cone.fill((0, 0, 0))
-        k = min(1, self.t / 0.4)
-        b = int(o.y - FULL.top)
-        for i, c in enumerate(((52, 48, 26), (84, 78, 44))):
-            w = (150 - i * 38) * k
-            pygame.draw.polygon(cone, c, [(150 - 16, 0), (150 + 16, 0), (150 + w, b + 14), (150 - w, b + 14)])
-            pygame.draw.ellipse(cone, c, (150 - w, b - 14, w * 2, 62))
-        clip = surf.get_clip()
-        surf.set_clip(FULL)
-        surf.blit(cone, (int(o.x) - 150, FULL.top), special_flags=pygame.BLEND_RGB_ADD)
-        surf.set_clip(clip)
-        for i in range(10):
-            a = self.t * 2.2 + i * math.tau / 10
-            r = 74 + math.sin(self.t * 5 + i) * 12
-            star_poly(surf, o.x + math.cos(a) * r, o.y + math.sin(a) * r * 0.8, 9, RAINBOW[i % 6], a, None)
-        hop = abs(math.sin(self.t * 7.4)) * 22
-        _sprite(surf, o.type, o.x, o.y - hop, o.radius * 1.25, 255, math.sin(self.t * 14.8) * 12)
+        o, t = self.owner, self.t
+        for i, e in enumerate(self.fans):                   # lovestruck fans
+            if e.alive and not self.raged:
+                for k in range(2):
+                    u = (t * 0.9 + k * 0.5 + i * 0.3) % 1
+                    heart(surf, e.x + math.sin(u * 6 + k * 3) * 14, e.y - e.radius - 6 - u * 34, 9 * (1 - u * 0.5), (255, 110, 150))
+        if t < self.WALK:
+            k = t / self.WALK
+            clip = surf.get_clip()
+            surf.set_clip(FULL)
+            for i in range(3):
+                r = int((k * 1.3 - i * 0.18) * 420)
+                if r > 10:
+                    pygame.draw.circle(surf, (255, 170, 200), (int(o.x), int(o.y)), r, 5)
+            surf.set_clip(clip)
+        hop = abs(math.sin(t * 9)) * (13 if not self.raged else 5)
+        shake = math.sin(t * 60) * 4 if self.raged else 0
+        y0 = o.y - hop
+        _sprite(surf, o.type, o.x + shake, y0, o.radius * 1.2, 255, math.sin(t * 9) * 9)
+        for i, g in enumerate(self.stack):                  # wobbling tower
+            wob = math.sin(t * 5 + i * 0.35) * (1.0 + i * 0.9)
+            draw_gift(surf, o.x + shake + wob, y0 - o.radius * 1.2 - 8 - i * 17, 20, g)
+        for x, y, u, g in self.fly:
+            ty = y0 - o.radius - 20 - len(self.stack) * 17
+            draw_gift(surf, x + (o.x - x) * u, y + (ty - y) * u - math.sin(u * math.pi) * 60, 20, g, u * 360)
+        for x, y, e, u, g, sp in self.thrown:
+            if e is not None:
+                draw_gift(surf, x + (e.x - x) * u, y + (e.y - y) * u - math.sin(u * math.pi) * 30, 24, g, u * sp)
+        top = y0 - o.radius - 48 - len(self.stack) * 17
+        if t < self.WALK + 0.5:
+            draw_bubble(surf, o.x, top, "PRAISE ME!!", 25, t * 14)
+        elif self.raged:
+            draw_bubble(surf, o.x, top, "NOT ENOUGH!!!", 25, t * 30)
+        elif int(t * 1.4) % 2 == 0:
+            draw_bubble(surf, o.x, top, ("more!", "I'm the cutest, right?")[int(t * 0.7) % 2], 17, t * 10)
+
+
+def heart(surf, x, y, r, col):
+    q = max(2, int(r))
+    for d in (-1, 1):
+        pygame.draw.circle(surf, col, (int(x + d * q * 0.5), int(y)), int(q * 0.62) + 1)
+    pygame.draw.polygon(surf, col, [(x - q * 1.05, y + q * 0.2), (x + q * 1.05, y + q * 0.2), (x, y + q * 1.35)])
 
 
 @super_move("RAKKO", "THOUSAND-STAR SLASH", "...already over.")
@@ -605,58 +719,80 @@ class ChiikabuSuper(Super):
 
 @super_move("SIREN", "MAELSTROM", "the sea takes everything back")
 class SirenSuper(Super):
-    dur, dim, under = 4.0, 0.7, True
+    """Opens a whirlpool: foes spiral down it, spinning and sinking, then a waterspout spits them out."""
+    dur, dim, under = 4.0, 0.55, True
+    R = 222.0
 
     def start(self, enemies, world):
         e = self.near([x for x in enemies if x.alive] or [self.owner])
-        self.x, self.y = (e.x + ARENA_RECT.centerx) / 2, (e.y + ARENA_RECT.centery) / 2
+        self.x = max(ARENA_RECT.left + 190, min(ARENA_RECT.right - 190, (e.x + ARENA_RECT.centerx) / 2))
+        self.y = max(ARENA_RECT.top + 170, min(ARENA_RECT.bottom - 170, (e.y + ARENA_RECT.centery) / 2))
         self.cd = 0.5
+        self.flot = [[random.uniform(0, math.tau), random.uniform(0.35, 1.0), random.uniform(3, 7)] for _ in range(26)]
+        whirl_frames()
         SFX_SPLASH.play()
 
     def tick(self, dt, live, world):
         self.cd -= dt
         pull = min(1.0, self.t / 0.6)
+        for q in self.flot:
+            q[0] += (2.2 + 3.4 * (1 - q[1])) * dt
+            q[1] -= 0.24 * dt
+            if q[1] < 0.12:
+                q[1] = 1.0
         for e in live:
             if e.in_air or e.grabbed_by:
                 continue
-            d = math.hypot(e.x - self.x, e.y - self.y) or 1
-            s, w = 150 * pull * dt, 330 * pull * dt
-            if d < 40:
-                s = 0
-            e.x += (self.x - e.x) / d * s - (self.y - e.y) / d * w
-            e.y += (self.y - e.y) / d * s + (self.x - e.x) / d * w
+            dx, dy = e.x - self.x, (e.y - self.y) / 0.7
+            d = math.hypot(dx, dy) or 1
+            near = max(0.0, 1 - d / 330)
+            a = math.atan2(dy, dx) + (1.3 + 3.6 * near) * pull * dt
+            d2 = max(26.0, d - (75 + 80 * near) * pull * dt)
+            e.x, e.y = self.x + math.cos(a) * d2, self.y + math.sin(a) * d2 * 0.7
             e.clamp_to_walls()
-            if self.cd <= 0 and d < 215:
-                self.hit(e, 3 + 4 * (1 - d / 215), world)
+            if d < self.R:
+                e.spin = getattr(e, "spin", 0.0) - (160 + 620 * near) * dt
+                e.spin_sink = 0.34 * max(0.0, 1 - d / 130)
+                e.spin_at = world["time"]
+                if self.cd <= 0:
+                    self.hit(e, 3 + 4 * (1 - d / self.R), world)
         if self.cd <= 0:
             self.cd = 0.4
+        if int(self.t * 1.3) != int((self.t - dt) * 1.3):
+            SFX_WHOOSH.play()
 
     def finish(self, live, world):
         SFX_SPLASH.play()
-        boom(world, self.x, self.y, 210, (120, 230, 240), 15)
+        SFX_BOOM.play()
+        world["shake"] = max(world["shake"], 15)
+        world["effects_top"].append(Waterspout(self.x, self.y))
         for e in live:
-            d = math.hypot(e.x - self.x, e.y - self.y) or 1
+            dx, dy = e.x - self.x, e.y - self.y
+            d = math.hypot(dx, dy)
             if d < 200:
-                self.hit(e, 18, world, (e.x - self.x) / d * 1200, (e.y - self.y) / d * 1200, 1.5)
+                a = math.atan2(dy, dx) if d > 30 else random.uniform(0, math.tau)
+                self.hit(e, 18, world, math.cos(a) * 1250, math.sin(a) * 1250, 1.5)
 
     def draw(self, surf):
+        fr = whirl_frames()
+        grow = min(1.0, self.t / 0.55)
+        grow = 1 - (1 - grow) ** 3
+        close = max(0.0, (self.t - self.dur + 0.18) / 0.18)
+        k = grow * (1 - 0.5 * min(1, close))
         clip = surf.get_clip()
-        surf.set_clip(ARENA_RECT)
-        R = 225 * min(1, self.t / 0.6)
-        for r, c in ((1.0, (18, 58, 108)), (0.8, (22, 86, 142)), (0.58, (28, 120, 172)), (0.36, (18, 70, 128)), (0.17, (8, 22, 58))):
-            pygame.draw.circle(surf, c, (int(self.x), int(self.y)), max(1, int(R * r)))
-        for arm in range(5):
-            pts = []
-            for k in range(22):
-                u = k / 21
-                a = arm * math.tau / 5 + self.t * 5.5 + u * 4.4
-                pts.append((self.x + math.cos(a) * R * (1 - u * 0.93), self.y + math.sin(a) * R * (1 - u * 0.93)))
-            pygame.draw.lines(surf, (120, 224, 238), False, pts, 6)
-            pygame.draw.lines(surf, (232, 255, 255), False, pts[4:16], 2)
-        for k in range(12):
-            a = self.t * 6 + k * 2.4
-            q = R * (1 - ((self.t * 0.5 + k * 0.083) % 1))
-            pygame.draw.circle(surf, WHITE, (int(self.x + math.cos(a) * q), int(self.y + math.sin(a) * q)), 4)
+        surf.set_clip(FULL.inflate(-6, -6))
+        if fr:
+            img = fr[int(self.t * 30) % 24]
+            if k < 0.99:
+                img = pygame.transform.scale(img, (max(2, int(img.get_width() * k)), max(2, int(img.get_height() * k))))
+            surf.blit(img, (int(self.x - img.get_width() / 2), int(self.y - img.get_height() * 0.44)))
+        for a, q, r in self.flot:      # foam and droplets riding the current
+            rr = self.R * q * k
+            sink = 60 * math.exp(-rr / 46.0)
+            x, y = self.x + math.cos(a) * rr, self.y + math.sin(a) * rr * 0.7 + sink
+            hop = abs(math.sin(a * 3 + q * 9)) * 9 * q
+            pygame.draw.circle(surf, (52, 142, 200), (int(x), int(y - hop)), int(r * q) + 2)
+            pygame.draw.circle(surf, (240, 254, 255), (int(x), int(y - hop)), int(r * q) + 1)
         surf.set_clip(clip)
 
 

@@ -237,8 +237,6 @@ def draw_winner(surf, left, right, side, anim, label="WINS!"):
             fx = box.centerx + int((i - (n - 1) / 2) * step)
             fy = top + 92 - (int(abs(math.sin(anim * 5 + i * 0.7)) * 10) if won else 0)
             draw_ball_avatar(surf, f.type, fx, fy, r)
-            if not f.alive:
-                _ko(surf, (fx, fy), min(r, 22))
         name = team.info["name"]
         draw_outlined_text(surf, fit_font(name, w - 24, 22, 9), name, WHITE, INK, (box.centerx, top + 151), 2)
         # this team's numbers (the better one of the two gets a gold plate)
