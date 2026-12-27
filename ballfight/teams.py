@@ -31,7 +31,7 @@ def build_team(key, side):
     team = info["build"](side)
     team.info = info
     team.meter = 0.0           # SUPER meter, 0-100
-    team.stats = {"dealt": 0.0, "best": 0.0, "combo": 0, "combo_t": -9.0, "maxcombo": 0, "supers": 0, "snacks": 0}
+    team.stats = {"dealt": 0.0, "best": 0.0, "combo": 0, "combo_t": -9.0, "maxcombo": 0, "supers": 0}
     for f in team.fighters:
         f.team_ref = team
     return team

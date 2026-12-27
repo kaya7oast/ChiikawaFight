@@ -5,8 +5,7 @@ import pygame
 
 from . import drawing
 from .audio import SFX_BOUNCE
-from .config import ARENA_RECT
-from .events import step_events, draw_walls, shrunk_rect, FIRST_EVENT
+from .events import step_events, FIRST_EVENT
 from .juice import Camera, Trail, on_ko, glow
 from .scene import draw_shadow, draw_hit_flash, draw_daze_stars
 from .stages import FULL
@@ -14,12 +13,12 @@ from .supers import step_supers
 from .teams import sub_teams
 
 
-def new_world(demo=False, stage=None):
+def new_world(demo=False, stage=None, events=True):
     return {
         "weeds": [], "foods": [], "floor": [], "projectiles": [], "hazards": [],
         "effects": [], "particles": [], "popups": [], "shake": 0.0,
         "effects_top": [], "pickups": [], "stage": stage or [], "cam": Camera(), "time": 0.0, "demo": demo,
-        "event": None, "next_event": FIRST_EVENT, "rage": 1.0, "shrink": 0.0, "super": None, "cutin": None,
+        "event": None, "next_event": FIRST_EVENT, "events_on": events, "super": None, "cutin": None,
         "wind": 0.0, "dim": 0.0, "log": [],
     }
 
@@ -50,21 +49,11 @@ def resolve_ball_collisions(fighters_list):
 
 def step_battle(team_left, team_right, world, dt):
     """One simulation tick (fighters, projectiles, hazards, collisions)."""
-    ARENA_RECT.update(shrunk_rect(world))
-    try:
-        _step(team_left, team_right, world, dt)
-    finally:
-        ARENA_RECT.update(FULL)
-
-
-def _step(team_left, team_right, world, dt):
     all_fighters = team_left.fighters + team_right.fighters
     world["time"] += dt
     was_alive = [f for f in all_fighters if f.alive]
     for f in all_fighters:
         f.update_status(dt, world)
-        if world["shrink"] > 0 and f.alive and not f.grabbed_by:
-            f.clamp_to_walls()
     team_left.update(dt, team_right.fighters, world)
     team_right.update(dt, team_left.fighters, world)
 
@@ -112,11 +101,9 @@ def _pose(f, t):
 
 
 def draw_battle(frame, team_left, team_right, world, t, arena_surf, arena_pos):
-    ARENA_RECT.update(shrunk_rect(world))
     try:
         _draw(frame, team_left, team_right, world, t, arena_surf, arena_pos)
     finally:
-        ARENA_RECT.update(FULL)
         drawing.POSE[:] = [1.0, 1.0, 0.0]
 
 
@@ -126,7 +113,6 @@ _DIM = {}
 def _draw(frame, team_left, team_right, world, t, arena_surf, arena_pos):
     """Arena + everything inside it."""
     frame.blit(arena_surf, arena_pos)
-    draw_walls(frame, world, t)
     for o in world["stage"]:
         o.draw(frame)
     clip = frame.get_clip()

@@ -7,11 +7,9 @@ import pygame
 from .config import WIDTH, HEIGHT, FPS, WHITE, ARENA_RECT
 from .assets import init_assets
 from .audio import SFX_WARN, SFX_CHARGE, SFX_CHEER, SFX_CLICK, play_music, toggle_mute
-from . import profile
 from .cup import Cup
-from .events import throw_snack
 from .juice import init_fx, BigText, Confetti, say
-from .stages import STAGES, Weather, load_stage, stage_objects
+from .stages import STAGES, THEMED, Weather, load_stage, stage_objects
 from .supers import draw_cutin, step_cutin
 from .fonts import get_font
 from .drawing import draw_outlined_text
@@ -51,25 +49,23 @@ def draw_ready_go(surf, timer):
         draw_outlined_text(surf, font, text, col, (40, 32, 52), (cx, cy), 4)
 
 
-SNACK_COOLDOWN = 5.0
-
 
 class Match:
     """Everything belonging to one fight."""
-    def __init__(self, left, right, stage, boss=False, title=None):
+    def __init__(self, left, right, stage, boss=False, title=None, events=True):
         self.left, self.right = build_side(left, "LEFT"), build_side(right, "RIGHT", boss=boss)
         self.stage = stage
         self.bg, self.arena, self.arena_pos = load_stage(stage)
-        self.world = new_world(stage=stage_objects(stage))
+        self.world = new_world(stage=stage_objects(stage), events=events)
         self.weather = Weather(stage)
         self.boss = boss
         self.winner = self.loser = self.side = None
-        self.anim, self.coins = 0.0, None
+        self.anim = 0.0
         self.ready = READY_TIME + GO_TIME
-        self.snack_cd = 0.0
         self.cheered = False
         say(self.world, title or f"{self.left.info['name']} vs {self.right.info['name']}!")
-        say(self.world, f"{stage.title()} stage: watch out for {STAGES[stage]['note']}!", (190, 226, 255))
+        if STAGES[stage]["note"]:
+            say(self.world, f"{stage.title()} stage: watch out for {STAGES[stage]['note']}!", (190, 226, 255))
         play_music("boss" if boss else "battle")
 
     @property
@@ -80,7 +76,6 @@ class Match:
         """Advance the battle by dt seconds of real time."""
         w = self.world
         cam = w["cam"]
-        self.snack_cd = max(0.0, self.snack_cd - dt)
         if self.ready > 0:
             was = self.ready > GO_TIME
             self.ready = max(0.0, self.ready - dt)
@@ -92,10 +87,7 @@ class Match:
             step_cutin(w, dt, foes)
             return
         if self.winner is None and self.ready <= GO_TIME and bdt > 0:
-            was_ot = w.get("overtime")
             step_battle(self.left, self.right, w, bdt)
-            if w.get("overtime") and not was_ot:
-                play_music("boss")
             lose_r = not any(f.alive and f.core for f in self.right.fighters)
             lose_l = not any(f.alive and f.core for f in self.left.fighters)
             if lose_r or lose_l:
@@ -125,17 +117,17 @@ class Match:
         frame.blit(self.bg, (0, 0))
         draw_team_ui(frame, self.left, "LEFT", dt)
         draw_team_ui(frame, self.right, "RIGHT", dt)
-        draw_vs_badge(frame, w["time"], speed, bool(w.get("overtime")))
+        draw_vs_badge(frame, w["time"], speed)
         draw_battle(frame, self.left, self.right, w, w["time"], self.arena, self.arena_pos)
         self.weather.draw(frame)
         if self.ready > 0:
             draw_ready_go(frame, self.ready)
-        if self.winner:
-            draw_winner(frame, self.winner, self.side, self.anim, self.loser, self.coins, label)
         for c in w.get("confetti", ()):
             c.draw(frame)
+        if self.winner:
+            draw_winner(frame, self.left, self.right, self.side, self.anim, label)
         if hint is None and not self.winner:
-            hint = "tap the arena to throw a snack!" if self.snack_cd <= 0 else f"next snack in {self.snack_cd:.0f}s"
+            hint = "tap VS to speed up"
         draw_footer(frame, pressed, w["log"], hint, labels)
         if w["cutin"]:
             draw_cutin(frame, w)
@@ -155,44 +147,26 @@ async def main():
     init_voices()
     init_fx()
     frame = pygame.Surface((WIDTH, HEIGHT))
-    save = profile.load()
     menu = SelectMenu()
-    menu.save = save
     screen_mode = "MENU"  # MENU, INTRO (character demos), BRACKET (cup) or FIGHT
     intro = cup = match = None
-    menu_stage = random.choice(list(STAGES))
+    menu_stage = random.choice(THEMED)
     menu_weather = Weather(menu_stage)
     speed, pressed = 1, {}
     play_music("menu")
 
     def pick_stage():
-        return random.choice(list(STAGES)) if menu.stage == "RANDOM" else menu.stage
+        return random.choice(THEMED) if menu.stage == "RANDOM" else menu.stage
 
     def new_match():
         if cup:
             a, b = cup.match()
             final = cup.round == 2
-            m = Match([a], [b], pick_stage(), title="THE GRAND FINAL!" if final else None)
+            m = Match([a], [b], pick_stage(), title="THE GRAND FINAL!" if final else None, events=menu.events_on)
             if final:
                 play_music("boss")
             return m
-        return Match(menu.picks("LEFT"), menu.picks("RIGHT"), pick_stage(), boss=menu.kind == "RAID")
-
-    def finish(m):
-        """Called once when a match gets a winner."""
-        if cup:
-            key = m.winner.info["key"]
-            cup.report(key)
-            if cup.over:
-                save["cups"] += 1
-                if menu.cheer and key == cup.champion:
-                    save["coins"] += 300
-                    m.coins = (300, "your champion took the cup!")
-                profile.save(save)
-        else:
-            if m.boss and m.side == "LEFT":
-                save["raids"] += 1
-            m.coins = profile.settle(save, menu.cheer, m.side)
+        return Match(menu.picks("LEFT"), menu.picks("RIGHT"), pick_stage(), boss=menu.kind == "RAID", events=menu.events_on)
 
     while True:
         dt = min(clock.tick(FPS) / 1000.0, 0.05)
@@ -275,9 +249,6 @@ async def main():
                     if match.winner:
                         if match.anim > 1.8:
                             action = "RANDOM" if cup else "REMATCH"
-                    elif match.snack_cd <= 0 and match.ready <= 0:
-                        throw_snack(match.world, *click)
-                        match.snack_cd = SNACK_COOLDOWN
             if action:
                 pressed[action] = 0.15
                 SFX_CLICK.play()
@@ -299,8 +270,8 @@ async def main():
             had = match.winner
             for _ in range(1 if match.winner or match.world["cutin"] else speed):
                 match.step(dt)
-            if match.winner and not had:
-                finish(match)
+            if match.winner and not had and cup:
+                cup.report(match.winner.info["key"])
             match.tick_deco(dt)
             labels = {"RANDOM": ("NEXT", "to the bracket", (140, 180, 235))} if cup else None
             match.draw(frame, dt, speed, pressed, "WINS THE CUP!" if cup and cup.over else "WINS!", None, labels)

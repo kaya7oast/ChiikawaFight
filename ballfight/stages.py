@@ -1,4 +1,4 @@
-"""Five stages: painted backdrop + floor, drifting weather, and one live hazard/toy each."""
+"""CLASSIC (plain arena, nothing special, the default) + five themed stages with weather and a hazard each."""
 import math
 import os
 import random
@@ -9,15 +9,17 @@ from .config import ASSET_DIR, ARENA_RECT, WIDTH, HEIGHT, WHITE
 from .audio import SFX_BOING, SFX_WHOOSH, SFX_BOOM, SFX_WARN, SFX_SPLASH
 from .juice import Shock, HitSpark, glow, say
 
-FULL = ARENA_RECT.copy()   # ARENA_RECT itself shrinks during overtime; this never does
+FULL = ARENA_RECT.copy()
 
 STAGES = {
+    "CLASSIC": {"file": None, "note": None},
     "MEADOW": {"file": "meadow", "border": (96, 140, 84), "rim": (228, 250, 205), "note": "bouncy mushrooms"},
     "MOONLIGHT": {"file": "night", "border": (38, 38, 88), "rim": (255, 214, 130), "note": "falling stars"},
     "SEASIDE": {"file": "beach", "border": (190, 138, 84), "rim": (255, 250, 230), "note": "giant beach ball"},
     "AUTUMN": {"file": "autumn", "border": (146, 80, 50), "rim": (255, 226, 160), "note": "wind gusts"},
     "SNOWFALL": {"file": "snow", "border": (92, 122, 186), "rim": (255, 255, 255), "note": "rolling snowballs"},
 }
+THEMED = [k for k, v in STAGES.items() if v["file"]]   # what RANDOM picks from
 _CACHE = {}
 
 
@@ -26,6 +28,10 @@ def load_stage(name):
     if name in _CACHE:
         return _CACHE[name]
     st = STAGES[name]
+    if st["file"] is None:
+        from .scene import build_background, build_arena
+        _CACHE[name] = (build_background(), *build_arena())
+        return _CACHE[name]
     try:
         d = os.path.join(ASSET_DIR, "stages")
         bg = pygame.image.load(os.path.join(d, st["file"] + "_bg.jpg")).convert()
@@ -54,7 +60,7 @@ def load_stage(name):
 class Weather:
     def __init__(self, stage, n=22):
         self.stage = stage
-        self.p = [self._new(True) for _ in range(n)]
+        self.p = [self._new(True) for _ in range(n)] if STAGES[stage]["file"] else []
         self.t = 0.0
 
     def _new(self, anywhere=False):
@@ -63,6 +69,8 @@ class Weather:
 
     def update(self, dt, wind=0.0):
         self.t += dt
+        if not self.p:
+            return
         fall = {"MEADOW": 34, "AUTUMN": 60, "SNOWFALL": 52, "SEASIDE": -30, "MOONLIGHT": 0}[self.stage]
         for q in self.p:
             q[0] += (math.sin(self.t * 1.3 + q[3]) * 24 + 10 + wind) * dt * q[2]
@@ -314,6 +322,8 @@ class Snowballs:
 
 def stage_objects(name):
     c = FULL
+    if STAGES[name]["file"] is None:
+        return []
     if name == "MEADOW":
         return [Mushroom(c.left + 120, c.top + 130, (255, 122, 136)), Mushroom(c.right - 120, c.bottom - 130, (250, 178, 84)),
                 Mushroom(c.right - 120, c.top + 130, (176, 146, 240)), Mushroom(c.left + 120, c.bottom - 130, (110, 190, 236))]

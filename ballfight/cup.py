@@ -8,6 +8,7 @@ from . import registry
 from .config import WIDTH, HEIGHT, WHITE
 from .drawing import draw_ball_avatar, draw_outlined_text
 from .fonts import get_font, fit_font
+from .stages import star_poly
 
 INK = (58, 46, 76)
 GOLD = (255, 208, 92)
@@ -84,8 +85,7 @@ class Cup:
                     else:
                         draw_ball_avatar(surf, ps[0], x, y - bob, 32 if r == 3 else 22)
                     if key == self.champion:
-                        from .menu import draw_heart
-                        draw_heart(surf, x + R - 6, y - R + 8, 9)
+                        star_poly(surf, x + R - 5, y - R + 7, 12, GOLD, 0, INK)   # your pick
                     if out:
                         s = pygame.Surface((R * 2, R * 2), pygame.SRCALPHA)
                         pygame.draw.circle(s, (38, 30, 62, 165), (R, R), R)

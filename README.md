@@ -8,13 +8,13 @@ then tap a fighter to put them in it, then **FIGHT!** During a match: **MENU** (
 `M` menu, `ESC` quit.
 
 **Modes:** 1v1, 2v2, RAID (3 vs a giant boss), CUP (8-fighter knockout).
-**During a fight:** tap the arena to throw a snack (first ball to touch it heals), tap **VS** (or `F`) for x1/x2/x3 speed, `N` mutes.
-**Cheer** for a side in the menu to win or lose fan coins. Coins and streaks are kept in `save.json`.
+**During a fight:** tap **VS** (or `F`) for x1/x2/x3 speed, `N` mutes.
+**Menu tiles:** STAGE (Classic = plain arena, the default), RANDOM EVENTS on/off, SOUND on/off.
 
 ## The big upgrade: where things live
 - `supers.py` - one SUPER per roster entry (`@super_move("KEY", "NAME", "tag")`) + the cut-in
-- `stages.py` - 5 stages, weather, stage hazards | `events.py` - random events, pickups, overtime walls
-- `juice.py` - hit sparks, hit-stop, slow-mo, camera, KO launches, commentary | `cup.py` - bracket | `profile.py` - coins
+- `stages.py` - Classic + 5 themed stages, weather, stage hazards | `events.py` - random events + pickups
+- `juice.py` - hit sparks, hit-stop, slow-mo, camera, KO launches, commentary | `cup.py` - bracket
 - `audio/` - original music + sound effects | `assets/stages/` - backdrops | `assets/fx/` - Sinestesia "Hit Animation 2" (CC0)
 
 ## Uploading changes to GitHub

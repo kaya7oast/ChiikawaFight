@@ -267,7 +267,7 @@ def say(world, text, color=(255, 236, 160)):
 
 
 BIG_LINES = ["{a} is NOT holding back!", "OUCH! {v} felt that one!", "{a} went for the soul!", "Somebody check on {v}!",
-             "{v} will remember that.", "Where did {a} learn that?!", "{a}: zero hesitation.", "{v} needs a snack after that."]
+             "{v} will remember that.", "Where did {a} learn that?!", "{a}: zero hesitation.", "{v} needs a nap after that."]
 KO_LINES = ["{v} has left the chat.", "{v} goes flying!!", "And {v} is OUT!", "{v} is going home early.", "Rest well, {v}."]
 
 

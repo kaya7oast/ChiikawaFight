@@ -152,7 +152,7 @@ class BaseFighter:
 
         if self.armor <= 0:
             return False
-        actual = amount * self.dmg_taken_mult * self.armor * world.get("rage", 1.0) * getattr(attacker, "boost", 1.0)
+        actual = amount * self.dmg_taken_mult * self.armor * getattr(attacker, "boost", 1.0)
         self.hp = max(0.0, self.hp - actual)
         (SFX_HEAVY if actual >= 14 else SFX_HIT).play()
         juice.on_damage(self, attacker, actual, world)

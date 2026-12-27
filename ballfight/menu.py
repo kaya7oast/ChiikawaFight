@@ -11,7 +11,6 @@ from .fonts import get_font, fit_font
 from .drawing import draw_ball_avatar, draw_outlined_text
 from . import registry
 from .audio import SFX_CLICK, SETTINGS, toggle_mute
-from .profile import rank, STAKE
 from .stages import STAGES
 
 INK = (78, 66, 92)
@@ -24,9 +23,8 @@ class SelectMenu:
         self.kind = "1v1"   # 1v1 / 2v2 / RAID (3 vs 1 giant boss) / CUP (8-fighter knockout)
         pick = random.sample(keys, 6) if len(keys) >= 6 else (keys * 6)[:6]
         self.slots = {"LEFT": pick[:3], "RIGHT": pick[3:]}
-        self.stage = "RANDOM"
-        self.cheer = None   # "LEFT" / "RIGHT": who you're rooting for
-        self.save = {"coins": 0, "streak": 0}
+        self.stage = "CLASSIC"    # plain arena; tap STAGE for the themed ones
+        self.events_on = True     # random mid-match events
         self.active = ("LEFT", 0)
         self.hits = []      # (rect, action) built each draw
         self.flash = {}     # action -> timer
@@ -79,12 +77,10 @@ class SelectMenu:
             elif kind == "RANDOM":
                 self.randomize()
             elif kind == "STAGE":
-                opts = ["RANDOM"] + list(STAGES)
+                opts = list(STAGES) + ["RANDOM"]
                 self.stage = opts[(opts.index(self.stage) + 1) % len(opts)]
-            elif kind == "CHEER":
-                self.cheer = {None: "LEFT", "LEFT": "RIGHT", "RIGHT": None}[self.cheer]
-                if self.kind == "CUP" and self.cheer == "RIGHT":
-                    self.cheer = None
+            elif kind == "EVENTS":
+                self.events_on = not self.events_on
             elif kind == "MUTE":
                 toggle_mute()
             elif kind == "INTRO":
@@ -109,7 +105,7 @@ class SelectMenu:
             surf.blit(t, t.get_rect(center=(r.centerx, r.centery + 14)))
         self.hits.append((rect, action))
 
-    def _tile(self, surf, rect, small, big, col, action, heart=None):
+    def _tile(self, surf, rect, small, big, col, action):
         down = str(action) in self.flash
         r = rect.move(0, 3 if down else 0)
         pygame.draw.rect(surf, (90, 76, 104), rect.move(0, 4), border_radius=14)
@@ -165,8 +161,6 @@ class SelectMenu:
             title = "GIANT BOSS" if boss else "7 CHALLENGERS" if cup else "YOUR CHAMPION" if self.kind == "CUP" else side
             lbl = get_font(13).render(title, True, (206, 70, 70) if boss else SIDE_COL[side])
             surf.blit(lbl, (panel.x + 10, panel.y + 6))
-            if self.cheer == side:
-                draw_heart(surf, panel.right - 18, panel.y + 15, 8)
             if cup:
                 q = get_font(54).render("? ? ?", True, (190, 206, 236))
                 surf.blit(q, q.get_rect(center=(panel.centerx, panel.centery + 4)))
@@ -216,32 +210,17 @@ class SelectMenu:
             surf.blit(t, t.get_rect(center=(rr.centerx, rr.bottom - 17)))
             self.hits.append((rect, ("PICK", key)))
 
-        # stage / cheer / sound tiles in the free corner of the grid
+        # stage / events / sound tiles in the free corner of the grid
         yy = y_start + 3 * (ch + gy)
         x2 = x_start + cw + gx
         self._tile(surf, pygame.Rect(x2, yy, 160, 52), "STAGE", self.stage.title(), (150, 205, 150), ("STAGE",))
-        who = {None: "nobody", "LEFT": "my champion" if self.kind == "CUP" else "left side", "RIGHT": "right side"}[self.cheer]
-        self._tile(surf, pygame.Rect(x2 + 170, yy, 160, 52), f"CHEER ({STAKE} coins)", who, (255, 158, 184), ("CHEER",), heart=self.cheer)
-        self._tile(surf, pygame.Rect(x2, yy + 60, 104, 52), "SOUND", "off" if SETTINGS["mute"] else "on", (170, 180, 236), ("MUTE",))
-        r = pygame.Rect(x2 + 114, yy + 60, 216, 52)
-        pygame.draw.rect(surf, (74, 58, 92), r, border_radius=14)
-        pygame.draw.circle(surf, (255, 206, 72), (r.x + 26, r.centery), 15)
-        pygame.draw.circle(surf, (180, 120, 40), (r.x + 26, r.centery), 15, 3)
-        t = get_font(20).render(str(self.save["coins"]), True, (255, 226, 130))
-        surf.blit(t, (r.x + 50, r.y + 5))
-        t = fit_font(rank(self.save), 158, 13, 9, bold=False).render(rank(self.save), True, (226, 214, 240))
-        surf.blit(t, (r.x + 50, r.y + 29))
+        self._tile(surf, pygame.Rect(x2 + 170, yy, 160, 52), "RANDOM EVENTS", "ON" if self.events_on else "OFF",
+                   (250, 190, 110) if self.events_on else (206, 200, 214), ("EVENTS",))
+        self._tile(surf, pygame.Rect(x2, yy + 60, 330, 52), "SOUND", "OFF" if SETTINGS["mute"] else "ON",
+                   (206, 200, 214) if SETTINGS["mute"] else (170, 180, 236), ("MUTE",))
 
         # bottom buttons
         rows = (len(keys) + cols - 1) // cols
         by = max(y_start + rows * (ch + gy) + 6, 846)
         self._button(surf, pygame.Rect(20, by, 170, 64), "RANDOM", (190, 170, 240), ("RANDOM",), "surprise me")
         self._button(surf, pygame.Rect(206, by, WIDTH - 226, 64), "FIGHT!", (250, 205, 90), ("FIGHT",), "start the match")
-
-
-def draw_heart(surf, x, y, r, col=(255, 96, 134)):
-    for c, k in ((INK, 2), (col, 0)):
-        q = r + k
-        pygame.draw.circle(surf, c, (x - r // 2, y - r // 3), q // 2 + 1)
-        pygame.draw.circle(surf, c, (x + r // 2, y - r // 3), q // 2 + 1)
-        pygame.draw.polygon(surf, c, [(x - q, y - r // 6), (x + q, y - r // 6), (x, y + q)])
