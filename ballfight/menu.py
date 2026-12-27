@@ -117,7 +117,12 @@ class SelectMenu:
         self.hits.append((rect, action))
 
     def _portraits(self, surf, key, cx, cy, r):
-        ps = registry.ROSTER[key]["portraits"][:2]
+        ps = registry.ROSTER[key]["portraits"]
+        if len(ps) >= 4:                      # squads: a little row of four
+            for i, p in enumerate(ps[:4]):
+                draw_ball_avatar(surf, p, cx + int((i - 1.5) * r * 0.86), cy + (4 if i in (0, 3) else -4), int(r * 0.62))
+            return
+        ps = ps[:2]
         if len(ps) == 1:
             draw_ball_avatar(surf, ps[0], cx, cy, r)
         else:
@@ -190,7 +195,7 @@ class SelectMenu:
 
         # roster grid
         keys = registry.roster_keys()
-        cols, cw, ch, gx, gy = 3, 160, 112, 10, 10
+        cols, cw, ch, gx, gy = 4, 122, 100, 8, 9
         x_start = (WIDTH - (cols * cw + (cols - 1) * gx)) // 2
         y_start = top + 166
         for n, key in enumerate(keys):
@@ -203,24 +208,24 @@ class SelectMenu:
             pygame.draw.rect(surf, (255, 255, 255), rr, border_radius=14)
             col = registry.ROSTER[key]["bar_colors"][0]
             pygame.draw.rect(surf, col, rr, 4 if chosen else 2, border_radius=14)
-            self._portraits(surf, key, rr.centerx, rr.y + 46, 30)
+            self._portraits(surf, key, rr.centerx, rr.y + 41, 27)
             name = registry.ROSTER[key]["name"]
-            f = fit_font(name, cw - 12, 15, 9)
+            f = fit_font(name, cw - 10, 14, 8)
             t = f.render(name, True, INK)
-            surf.blit(t, t.get_rect(center=(rr.centerx, rr.bottom - 17)))
+            surf.blit(t, t.get_rect(center=(rr.centerx, rr.bottom - 15)))
             self.hits.append((rect, ("PICK", key)))
 
-        # stage / events / sound tiles in the free corner of the grid
-        yy = y_start + 3 * (ch + gy)
-        x2 = x_start + cw + gx
-        self._tile(surf, pygame.Rect(x2, yy, 160, 52), "STAGE", self.stage.title(), (150, 205, 150), ("STAGE",))
-        self._tile(surf, pygame.Rect(x2 + 170, yy, 160, 52), "RANDOM EVENTS", "ON" if self.events_on else "OFF",
+        # stage / events / sound tiles under the grid
+        yy = y_start + (len(keys) + cols - 1) // cols * (ch + gy) + 4
+        x2 = x_start
+        self._tile(surf, pygame.Rect(x2, yy, 165, 50), "STAGE", self.stage.title(), (150, 205, 150), ("STAGE",))
+        self._tile(surf, pygame.Rect(x2 + 173, yy, 165, 50), "RANDOM EVENTS", "ON" if self.events_on else "OFF",
                    (250, 190, 110) if self.events_on else (206, 200, 214), ("EVENTS",))
-        self._tile(surf, pygame.Rect(x2, yy + 60, 330, 52), "SOUND", "OFF" if SETTINGS["mute"] else "ON",
+        self._tile(surf, pygame.Rect(x2 + 346, yy, 166, 50), "SOUND", "OFF" if SETTINGS["mute"] else "ON",
                    (206, 200, 214) if SETTINGS["mute"] else (170, 180, 236), ("MUTE",))
 
         # bottom buttons
         rows = (len(keys) + cols - 1) // cols
-        by = max(y_start + rows * (ch + gy) + 6, 846)
+        by = max(yy + 66, 846)
         self._button(surf, pygame.Rect(20, by, 170, 64), "RANDOM", (190, 170, 240), ("RANDOM",), "surprise me")
         self._button(surf, pygame.Rect(206, by, WIDTH - 226, 64), "FIGHT!", (250, 205, 90), ("FIGHT",), "start the match")

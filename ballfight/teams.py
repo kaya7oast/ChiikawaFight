@@ -20,9 +20,9 @@ class SingleBossTeam:
         self.boss.update(dt, enemies, world)
 
 
-def register_solo(key, name, color, fighter_cls, image=None):
+def register_solo(key, name, color, fighter_cls, image=None, token=None):
     """One-liner to register a single-ball character (sprite + roster entry)."""
-    registry.register_sprite(key, color, image=image, name=name)
+    registry.register_sprite(key, color, image=image, name=name, token=token)
     registry.register_roster(key, [(name, color)], lambda side: SingleBossTeam(fighter_cls, side))
 
 

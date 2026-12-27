@@ -37,7 +37,7 @@ class Super:
 
     def __init__(self, team, caster):
         self.team, self.owner = team, caster
-        self.t, self.alive, self.held = 0.0, True, []
+        self.t, self.alive, self.held, self.caught = 0.0, True, [], []
 
     # -- control helpers
     def hold(self, *fighters, armor=0.35, hidden=False):
@@ -49,7 +49,19 @@ class Super:
             f.kb_vx = f.kb_vy = 0.0
             self.held.append(f)
 
+    def catch(self, foes):
+        """Freeze these foes so the super can carry them around (they still take normal damage)."""
+        for e in foes:
+            if e.alive and e.core and not e.in_air and not e.grabbed_by and not e.hidden and "update" not in e.__dict__:
+                e.update = lambda *a, **k: None
+                e.kb_vx = e.kb_vy = 0.0
+                self.caught.append(e)
+
     def release(self, world):
+        for e in self.caught:
+            e.__dict__.pop("update", None)
+            e.clamp_to_walls()
+        self.caught = []
         for f in self.held:
             f.__dict__.pop("update", None)
             f.armor, f.hidden = 1.0, False
@@ -796,6 +808,313 @@ class SirenSuper(Super):
         surf.set_clip(clip)
 
 
+@super_move("PAJAMA", "MIDNIGHT CONCERT", "one, two, one two three four!")
+class PajamaSuper(Super):
+    """The arena becomes a dance floor. On every beat the lit tiles go off."""
+    dur, dim, BEAT, N = 5.4, 0.72, 0.42, 5
+
+    def start(self, enemies, world):
+        self.band = [f for f in self.team.fighters if f.alive]
+        self.from_ = [(f.x, f.y) for f in self.band]
+        self.hold(*self.band, armor=0.4)
+        self.b, self.lit, self.next, self.pop = 0, set(), self.pattern(0), 0.0
+        self.notes = []
+        play_voice("pajama_party", cooldown=0)
+        say(world, "The Pajama Party takes the stage!", (255, 200, 226))
+
+    def pattern(self, k):
+        n = self.N
+        return [{(i, j) for i in range(n) for j in range(n) if (i + j) % 2 == 0}, {(i, j) for i in range(n) for j in range(n) if (i + j) % 2},
+                {(i, j) for i in range(n) for j in range(n) if i % 2 == 0}, {(i, j) for i in range(n) for j in range(n) if j % 2 == 1},
+                {(i, j) for i in range(n) for j in range(n) if i in (0, n - 1) or j in (0, n - 1) or (i, j) == (2, 2)}][k % 5]
+
+    def tile(self, i, j):
+        w, h = ARENA_RECT.width / self.N, ARENA_RECT.height / self.N
+        return pygame.Rect(int(ARENA_RECT.left + i * w) + 4, int(ARENA_RECT.top + j * h) + 4, int(w) - 8, int(h) - 8)
+
+    def tick(self, dt, live, world):
+        k = min(1.0, self.t / 0.5)
+        band = [f for f in self.band if f.alive]
+        for i, f in enumerate(band):
+            sx, sy = self.from_[self.band.index(f)]
+            tx = ARENA_RECT.centerx + (i - (len(band) - 1) / 2) * 66
+            f.x, f.y = sx + (tx - sx) * k, sy + (ARENA_RECT.top + 62 - sy) * k
+        self.pop = max(0.0, self.pop - dt)
+        b = int((self.t - 0.5) / self.BEAT) if self.t > 0.5 else 0
+        if b > self.b:
+            self.b = b
+            self.lit, self.next, self.pop = self.next, self.pattern(b), 0.22
+            SFX_BOUNCE.play()
+            SFX_BOING.play()
+            world["shake"] = max(world["shake"], 4)
+            for e in live:
+                if any(self.tile(i, j).inflate(8, 8).collidepoint(e.x, e.y) for i, j in self.lit):
+                    if self.hit(e, 8, world):
+                        e.squash = 0.25
+            for f in band:
+                self.notes.append([f.x, f.y + 20, random.uniform(-60, 60), random.uniform(90, 190), random.choice(RAINBOW), random.uniform(0, 6)])
+        for q in self.notes:
+            q[0] += q[2] * dt
+            q[1] += q[3] * dt
+        self.notes = [q for q in self.notes if q[1] < ARENA_RECT.bottom - 10]
+
+    def finish(self, live, world):
+        if any(f.alive for f in self.band):
+            SFX_CHEER.play()
+            for e in live:
+                boom(world, e.x, e.y, 110, (255, 170, 210), 12)
+                self.hit(e, 13, world, random.uniform(-900, 900), random.uniform(-200, 900), 1.0)
+
+    def draw(self, surf):
+        from .fighters.pajama import draw_note
+        up = min(1.0, self.t / 0.4)
+        for i in range(self.N):
+            for j in range(self.N):
+                r = self.tile(i, j)
+                col = RAINBOW[(i * 2 + j + self.b) % 6]
+                if (i, j) in self.lit and self.pop > 0:
+                    pygame.draw.rect(surf, tuple(int(c + (255 - c) * self.pop * 3) for c in col), r.inflate(6, 6), border_radius=14)
+                elif (i, j) in self.next and self.t > 0.5:      # about to go off
+                    u = ((self.t - 0.5) / self.BEAT) % 1
+                    pygame.draw.rect(surf, tuple(int(c * (0.22 + 0.4 * u)) for c in col), r, border_radius=12)
+                    pygame.draw.rect(surf, col, r, 3, border_radius=12)
+                else:
+                    pygame.draw.rect(surf, tuple(int(c * 0.13 * up) + 22 for c in col), r, border_radius=12)
+        for k, f in enumerate(self.band):                       # sweeping spotlights
+            if f.alive:
+                a = math.sin(self.t * 2.2 + k) * 0.35
+                bx, by = f.x + math.sin(a) * 470, f.y + 470
+                cone = pygame.Surface((WIDTH, HEIGHT // 2 + 60))
+                c = RAINBOW[(k * 2) % 6]
+                pygame.draw.polygon(cone, tuple(int(v * 0.17) for v in c), [(f.x - 8, 0), (f.x + 8, 0), (bx + 60, by - f.y), (bx - 60, by - f.y)])
+                clip = surf.get_clip()
+                surf.set_clip(FULL)
+                surf.blit(cone, (0, int(f.y)), special_flags=pygame.BLEND_RGB_ADD)
+                surf.set_clip(clip)
+        for x, y, vx, vy, c, ph in self.notes:
+            draw_note(surf, x, y, c, 0.9, self.t * 6 + ph)
+
+    under = True
+
+    def draw_band(self, surf):
+        for i, f in enumerate(self.band):
+            if f.alive:
+                ph = self.t / self.BEAT * math.pi
+                _sprite(surf, f.type, f.x + math.sin(ph) * 9, f.y - abs(math.sin(ph + i * 0.4)) * 20, 31, 255, math.sin(ph) * 14)
+
+
+@super_move("GOBLIN", "SMASH AND GRAB", "everything not nailed down")
+class GoblinSuper(Super):
+    """Lights out. They run through the foe again and again, pocketing HP, then drop the loot sack on it."""
+    dur, dim = 4.0, 0.82
+
+    def start(self, enemies, world):
+        self.g = [f for f in self.team.fighters if f.alive]
+        self.hold(*self.g, armor=0.25)
+        self.run = {f: [0.0, 0.0, 0.0, set()] for f in self.g}     # dir x, dir y, time left, hit this pass
+        self.loot, self.drop = 0, None
+
+    def tick(self, dt, live, world):
+        g = [f for f in self.g if f.alive]
+        if self.t < 2.9:
+            for i, f in enumerate(g):
+                q = self.run[f]
+                q[2] -= dt
+                if q[2] <= 0:
+                    e = random.choice(live)
+                    a = math.atan2(e.y - f.y, e.x - f.x) + random.uniform(-0.12, 0.12)
+                    q[:] = [math.cos(a), math.sin(a), random.uniform(0.34, 0.46), set()]
+                    SFX_WHOOSH.play()
+                f.x += q[0] * 820 * dt
+                f.y += q[1] * 820 * dt
+                f.clamp_to_walls()
+                for e in live:
+                    if e not in q[3] and math.hypot(e.x - f.x, e.y - f.y) < e.radius + f.radius:
+                        q[3].add(e)
+                        if self.hit(e, 2.6, world):
+                            self.loot += 1
+                            SFX_COIN.play()
+                            f.hp = min(f.max_hp, f.hp + 1.0)
+                            if e.team_ref:
+                                e.team_ref.meter = max(0.0, e.team_ref.meter - 2)
+        else:
+            if self.drop is None:
+                self.drop = self.near(live)
+                SFX_WARN.play()
+            e = self.drop
+            for i, f in enumerate(g):
+                a = i * math.tau / len(g) + self.t * 3
+                f.x += (e.x + math.cos(a) * 96 - f.x) * min(1, dt * 9)
+                f.y += (e.y + math.sin(a) * 96 - f.y) * min(1, dt * 9)
+                f.clamp_to_walls()
+            e.stun_timer = max(e.stun_timer, 0.1)
+
+    def finish(self, live, world):
+        e = self.drop
+        if e is not None and self.owner.alive:
+            boom(world, e.x, e.y, 170, (255, 214, 110), 17)
+            for o in live:
+                if math.hypot(o.x - e.x, o.y - e.y) < 95 + o.radius:
+                    self.hit(o, 14 + min(16, self.loot * 0.8), world, random.uniform(-800, 800), random.uniform(-800, 800), 1.5)
+
+    def draw(self, surf):
+        from .fighters.goblin import draw_sack
+        for f in self.g:
+            if f.alive:
+                q = self.run[f]
+                if self.t < 2.9:
+                    for k in range(1, 5):
+                        glow(surf, f.x - q[0] * k * 20, f.y - q[1] * k * 20, 34 - k * 4, (150, 230, 120), 0.8 - k * 0.15)
+                _sprite(surf, f.type, f.x, f.y - abs(math.sin(self.t * 18)) * 6, f.radius)
+                draw_sack(surf, f.x + 15, f.y - 16, 1.0)
+        if self.drop is not None:
+            u = min(1.0, (self.t - 2.9) / 1.1)
+            e, s = self.drop, 2.2 + min(3.2, self.loot * 0.16)
+            pygame.draw.circle(surf, (255, 120, 110), (int(e.x), int(e.y)), 95, 3)
+            draw_sack(surf, e.x, max(FULL.top + 40, e.y - 260 * (1 - u ** 3)), s)
+
+
+@super_move("BLACK_STAR", "CAREFUL WHAT YOU WISH FOR", "granted.")
+class BlackStarSuper(Super):
+    """Comets rain while something enormous falls, slowly, onto the whole arena. It costs him 12 HP too."""
+    dur, dim = 4.3, 0.86
+
+    def start(self, enemies, world):
+        self.hold(self.owner, armor=0.3)
+        self.cd = 0.4
+        self.sx, self.sy = self.owner.x, self.owner.y
+
+    def tick(self, dt, live, world):
+        from .fighters.black_star import Comet
+        o, k = self.owner, min(1.0, self.t / 0.6)
+        o.x, o.y = self.sx + (ARENA_RECT.centerx - self.sx) * k, self.sy + (ARENA_RECT.bottom - 80 - self.sy) * k
+        self.cd -= dt
+        if self.cd <= 0 and self.t < 3.2:
+            self.cd = 0.24
+            e = random.choice(live)
+            world["projectiles"].append(Comet(o, e.x + random.uniform(-85, 85), e.y + random.uniform(-85, 85), 0, 6.0, False, 34))
+        if self.t > 2.6:
+            world["shake"] = max(world["shake"], (self.t - 2.6) * 5)
+
+    def finish(self, live, world):
+        o = self.owner
+        if not o.alive:
+            return
+        cam = world.get("cam")
+        if cam:
+            cam.flash, cam.flash_col = 0.35, (220, 190, 255)
+            cam.hitstop(0.12)
+        c = ARENA_RECT.center
+        boom(world, c[0], c[1], 330, (200, 160, 255), 22)
+        for e in live:
+            d = math.hypot(e.x - c[0], e.y - c[1]) or 1
+            self.hit(e, 24 + 10 * max(0, 1 - d / 330), world, (e.x - c[0]) / d * 900, (e.y - c[1]) / d * 900, 1.5)
+        o.hp = max(1.0, o.hp - 12)
+        world["popups"].append(FloatingPopup(o.x, o.y - 56, "THE PRICE... -12", (190, 110, 150), WHITE, 20, 1.2))
+
+    def draw(self, surf):
+        clip = surf.get_clip()
+        surf.set_clip(FULL)
+        u = self.t / self.dur
+        x, y = FULL.centerx + (1 - u) * 130, FULL.top - 150 + (FULL.height * 0.5 + 150) * u ** 2.6
+        r = 50 + 150 * u ** 2
+        for i in range(9, 0, -1):
+            glow(surf, x + i * 15 * (1 - u * 0.6), y - i * 30, r * (1.5 - i * 0.1), (112, 66, 190), 0.55)
+        glow(surf, x, y, r * 2, (150, 90, 230), 0.9)
+        for i in range(3):
+            pts = []
+            for k in range(28):
+                a = k * math.tau / 28
+                q = r * (1.05 - i * 0.16) + math.sin(a * 5 + self.t * (3 + i)) * r * 0.055
+                pts.append((x + math.cos(a) * q, y + math.sin(a) * q))
+            pygame.draw.polygon(surf, ((214, 176, 255), (74, 44, 128), (30, 16, 62))[i], pts)
+        for k in range(8):       # cracks of light
+            a = k * 0.785 + 0.3
+            pygame.draw.line(surf, (236, 206, 255), (x + math.cos(a) * r * 0.25, y + math.sin(a) * r * 0.25), (x + math.cos(a + 0.2) * r * 0.62, y + math.sin(a + 0.2) * r * 0.62), 3)
+        surf.set_clip(clip)
+        o = self.owner
+        glow(surf, o.x, o.y, 90, (170, 120, 255), 0.8)
+        _sprite(surf, o.type, o.x, o.y - 8 + math.sin(self.t * 5) * 6, o.radius * 1.2, 255, math.sin(self.t * 3) * 12)
+
+
+@super_move("ODE", "JUGGLING ACT", "he just wants to play")
+class OdeSuper(Super):
+    """Grows huge, scoops the foes up and juggles them, then dunks the lot."""
+    dur, dim, CATCH = 5.2, 0.5, 0.62
+
+    def start(self, enemies, world):
+        o = self.owner
+        self.hold(o, armor=0.25)
+        self.catch(enemies)
+        self.sx, self.sy = o.x, o.y
+        self.pos0 = {e: (e.x, e.y) for e in self.caught}
+        self.last = {e: 0 for e in self.caught}
+        self.k, self.dunk = 1.0, False
+        say(world, "Ode found some new toys!", (206, 230, 210))
+
+    def hand(self, side):
+        return self.owner.x + side * 96, self.owner.y + 6
+
+    def tick(self, dt, live, world):
+        o = self.owner
+        u = min(1.0, self.t / 0.7)
+        self.k = 1 + 1.0 * u
+        o.x, o.y = self.sx + (ARENA_RECT.centerx - self.sx) * u, self.sy + (ARENA_RECT.bottom - 120 - self.sy) * u
+        for i, e in enumerate(self.caught):
+            if not e.alive:
+                continue
+            side = 1 if i % 2 else -1
+            hx, hy = self.hand(side)
+            if self.t < 0.8:
+                q = self.t / 0.8
+                x0, y0 = self.pos0[e]
+                e.x, e.y = x0 + (hx - x0) * q, y0 + (hy - y0) * q - math.sin(q * math.pi) * 60
+            elif self.t < 4.2:
+                p = (self.t - 0.8) / self.CATCH + i * 0.37
+                n, f = int(p), p % 1
+                s = side if n % 2 == 0 else -side
+                ax, bx = self.hand(s)[0], self.hand(-s)[0]
+                e.x, e.y = ax + (bx - ax) * f, hy - math.sin(f * math.pi) * (225 + 30 * (i % 3))
+                e.spin = getattr(e, "spin", 0.0) + 560 * dt
+                e.spin_sink, e.spin_at = 0.0, world["time"]
+                if n > self.last[e]:
+                    self.last[e] = n
+                    self.hit(e, 5.5 / max(1.0, len(self.caught) ** 0.4), world)
+                    o.squash = 0.16
+                    SFX_BOING.play()
+            else:
+                q = min(1.0, (self.t - 4.2) / 0.95)
+                e.x += (ARENA_RECT.centerx + (i - (len(self.caught) - 1) / 2) * 30 - e.x) * min(1, dt * 8)
+                e.y += ((ARENA_RECT.top + 80) - e.y) * min(1, dt * 7) if q < 0.7 else 0
+                if q >= 0.7:
+                    e.y += (ARENA_RECT.bottom - 110 - (ARENA_RECT.top + 80)) * dt / 0.28
+            e.clamp_to_walls()
+
+    def finish(self, live, world):
+        o = self.owner
+        if o.alive and self.caught:
+            x, y = ARENA_RECT.centerx, ARENA_RECT.bottom - 90
+            boom(world, x, y, 230, (232, 216, 186), 20)
+            for e in self.caught:
+                if e.alive:
+                    self.hit(e, 24 / max(1.0, len(self.caught) ** 0.4), world, random.uniform(-900, 900), -random.uniform(500, 1000), 2.0)
+
+    under = True
+
+    def draw(self, surf):
+        o = self.owner
+        r = o.radius * self.k
+        pygame.draw.ellipse(surf, (22, 16, 36), (o.x - r, o.y + r * 0.7, r * 2, r * 0.5))
+        for s in (-1, 1):
+            hx, hy = self.hand(s)
+            bob = math.sin(self.t * math.pi / self.CATCH + (s > 0) * math.pi) * 9
+            pygame.draw.line(surf, tuple(int(c * 0.6) for c in o.color), (o.x + s * r * 0.6, o.y + 10), (hx, hy + 32 + bob), 22)
+            pygame.draw.line(surf, o.color, (o.x + s * r * 0.6, o.y + 10), (hx, hy + 32 + bob), 15)
+            pygame.draw.circle(surf, tuple(int(c * 0.6) for c in o.color), (int(hx), int(hy + 32 + bob)), 21)
+            pygame.draw.circle(surf, o.color, (int(hx), int(hy + 32 + bob)), 17)
+        _sprite(surf, o.type, o.x, o.y + math.sin(self.t * 5) * 4, r, 255, math.sin(self.t * 5) * 5)
+
+
 # ================================================================ triggering + cut-in
 READY = {"ROAM", "SING", "EATING", "WEEDING", "STUDY"}
 
@@ -888,10 +1207,13 @@ def draw_cutin(surf, world):
     px = -160 + 296 * slide + t * 16
     if k_out < 1:
         px += (1 - k_out) * 500
-    types = [f.type for f in s.team.fighters if f.core][:2] if s.team.info["key"] == "DUO" else [o.type]
+    types = [f.type for f in s.team.fighters if f.core][:4] if s.team.info["key"] in ("DUO", "PAJAMA", "GOBLIN") else [o.type]
     for i, ty in enumerate(reversed(types)):
         j = len(types) - 1 - i
-        _sprite(surf, ty, px + j * 78, cy + 18 - j * 34, 108 if len(types) == 1 else 82, 255, math.sin(t * 9) * 3)
+        if len(types) > 2:      # squads: two rows of two
+            _sprite(surf, ty, px - 42 + (j % 2) * 84 + (j // 2) * 16, cy + 56 - (j // 2) * 84 - (j % 2) * 18, 58, 255, math.sin(t * 9 + j) * 5)
+        else:
+            _sprite(surf, ty, px + j * 78, cy + 18 - j * 34, 108 if len(types) == 1 else 82, 255, math.sin(t * 9) * 3)
     if "txt" not in c:
         c["txt"] = pygame.transform.rotozoom(outlined(s.title, fit_font(s.title, 258, 46, 18), WHITE, (44, 30, 58), 5), 11, 1)
         c["sub"] = pygame.transform.rotozoom(outlined(s.tag, fit_font(s.tag, 240, 19, 11), (255, 234, 150), (44, 30, 58), 3), 11, 1)

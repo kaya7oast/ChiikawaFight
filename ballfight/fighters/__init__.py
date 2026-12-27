@@ -14,3 +14,7 @@ from . import shisa  # noqa: F401
 from . import kani  # noqa: F401
 from . import chiikabu  # noqa: F401
 from . import siren  # noqa: F401
+from . import pajama  # noqa: F401
+from . import goblin  # noqa: F401
+from . import black_star  # noqa: F401
+from . import ode  # noqa: F401

@@ -103,6 +103,34 @@ def get_avatar(char_type, diameter):
     return _AVATAR_CACHE[key]
 
 
+def _drop_background(img):
+    """A picture with a solid backdrop (e.g. a plain JPG)? Erase that colour, working in from the edges."""
+    w, h = img.get_size()
+    edge = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1), (w // 2, 0), (0, h // 2), (w - 1, h // 2)]
+    if any(img.get_at(p)[3] < 200 for p in edge[:4]):
+        return img                       # already a cut-out
+    for p in edge:
+        c = img.get_at(p)
+        if c[3] < 200:
+            continue
+        near = pygame.mask.from_threshold(img, c, (26, 26, 26, 255))
+        part = near.connected_component(p)
+        img.blit(part.to_surface(setcolor=(0, 0, 0, 255), unsetcolor=(0, 0, 0, 0)), (0, 0), special_flags=pygame.BLEND_RGBA_SUB)
+    return _trim(img)
+
+
+def _token(letter, color):
+    """Plain lettered badge used until a character's picture is added."""
+    from .fonts import get_font
+    s = pygame.Surface((160, 160), pygame.SRCALPHA)
+    pygame.draw.circle(s, tuple(int(c * 0.55) for c in color[:3]), (80, 80), 78)
+    pygame.draw.circle(s, color, (80, 80), 68)
+    pygame.draw.circle(s, tuple(int(c + (255 - c) * 0.35) for c in color[:3]), (80, 80), 54, 4)
+    t = get_font(76).render(letter, True, (255, 255, 255))
+    s.blit(t, t.get_rect(center=(80, 82)))
+    return s
+
+
 def init_assets():
     os.makedirs(ASSET_DIR, exist_ok=True)
     _build_index()
@@ -111,6 +139,9 @@ def init_assets():
     for char_type, info in registry.SPRITES.items():
         names = info["image"] if isinstance(info["image"], (list, tuple)) else [info["image"]]
         ASSETS[char_type] = next((img for img in (load_image(n) for n in names) if img), None)
+        if info.get("token"):
+            pic = ASSETS[char_type]
+            ASSETS[char_type] = _drop_background(pic) if pic else _token(info["token"], info["color"])
 
     # Extra images used by summons (runners etc.): key -> file names to try
     for key, names in registry.EXTRA_IMAGES.items():

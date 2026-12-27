@@ -147,7 +147,7 @@ def _draw(frame, team_left, team_right, world, t, arena_surf, arena_pos):
             obj.draw(frame)
     frame.set_clip(clip)
     held = sup.held if sup else ()
-    if sup and not held and world["hazards"] and world["hazards"][0] is sup and getattr(sup, "under", False):
+    if sup and world["hazards"] and world["hazards"][0] is sup and getattr(sup, "under", False):
         sup.draw(frame)
 
     all_fighters = team_left.fighters + team_right.fighters
@@ -170,6 +170,8 @@ def _draw(frame, team_left, team_right, world, t, arena_surf, arena_pos):
         if f.alive and f.daze_timer > 0:
             draw_daze_stars(frame, f.x, f.y - f.radius - 10, t)
 
+    if sup and hasattr(sup, "draw_band") and world["hazards"] and world["hazards"][0] is sup:
+        sup.draw_band(frame)
     for obj in world["hazards"]:
         if not getattr(obj, "under", False):
             obj.draw(frame)

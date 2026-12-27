@@ -33,7 +33,7 @@ Test the web build on PC first if you like: `pip install pygbag` then `pygbag .`
 
 ## Images
 Drop pictures into `assets/` named after the character. Names the game looks for:
-`chiikawa`, `hachiware`, `momonga`, `rakko`, `usagi`, `anoko`, `kurimanju` (or `kuromanju`), `shisa`, `kani`,
+`chiikawa`, `hachiware`, `momonga`, `rakko`, `usagi`, `anoko`, `kurimanju` (or `kuromanju`), `shisa`, `kani`, `pajama_green/pink/purple/white`, `goblin` (or `goblin_1`..`goblin_4`), `black_star`, `ode`,
 plus summons `dekatsuyo` and `yoroi` (Shisa's sensei), and extras `anoko_tail` (tail spin) and `kani_crabclaw` (claw snips).
 Case and extension don't matter. Transparent cut-outs look best (they get a white + team-colour sticker outline, no ball).
 Want the coloured ball back behind pictures? Set `SHOW_BALL_UNDER_PICTURES = True` in `ballfight/config.py`.

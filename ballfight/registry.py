@@ -17,12 +17,14 @@ def register_image(key, *names):
     EXTRA_IMAGES[key] = list(names)
 
 
-def register_sprite(char_type, color, image=None, name=None):
-    """image = file name in assets/ WITHOUT extension (png/webp/jpg all work, any case)."""
+def register_sprite(char_type, color, image=None, name=None, token=None):
+    """token = letter for a plain stand-in badge until the picture exists.
+    image = file name in assets/ WITHOUT extension (png/webp/jpg all work, any case)."""
     SPRITES[char_type] = {
         "color": color,
         "image": image or char_type.lower(),
         "name": name or char_type.title(),
+        "token": token,
     }
 
 

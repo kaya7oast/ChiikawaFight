@@ -79,7 +79,7 @@ class Cup:
                 if have:
                     bob = int(abs(math.sin(self.t * 5)) * 7) if hot or r == 3 else 0
                     ps = registry.ROSTER[key]["portraits"]
-                    if key == "DUO":
+                    if key in ("DUO", "PAJAMA", "GOBLIN"):
                         draw_ball_avatar(surf, ps[1], x + 11, y - bob, 15)
                         draw_ball_avatar(surf, ps[0], x - 11, y - bob, 15)
                     else:
