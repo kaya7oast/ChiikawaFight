@@ -22,8 +22,7 @@ class BaseFighter:
         self.type = char_type
         self.x = float(x)
         self.y = float(y)
-        self.hp = float(hp)
-        self.max_hp = float(hp)
+        self.hp = self.max_hp = float(round(hp * HP_MULT))
         self.color = color
         self.radius = radius
         self.base_speed = speed

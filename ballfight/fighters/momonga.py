@@ -235,7 +235,7 @@ class MomongaFighter(BaseFighter):
                 play_voice("momonga_ushya", "momonga_silly", cooldown=2.5)
             if self.jump_count % 3 == 0:
                 target_enemy = random.choice(living) if living else self
-                world["hazards"].append(MomongaDekatsuyo(target_enemy.x, target_enemy.y, self, damage=72.0,
+                world["hazards"].append(MomongaDekatsuyo(target_enemy.x, target_enemy.y, self, damage=60.0, speed=420.0,
                                                           on_done=self.dekatsuyo_done))
                 play_voice("momonga_scream", cooldown=0)
 

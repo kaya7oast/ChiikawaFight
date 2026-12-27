@@ -11,6 +11,9 @@ ARENA_SIZE = ARENA_W                # (kept for older code that assumed a square
 ARENA_RECT = pygame.Rect((WIDTH - ARENA_W) // 2, 210, ARENA_W, ARENA_H)
 FPS = 60
 
+# Everyone's health is multiplied by this (1.0 = the numbers written in fighters/*.py)
+HP_MULT = 1.3
+
 # Draw the coloured ball behind characters that have a picture?
 SHOW_BALL_UNDER_PICTURES = False
 

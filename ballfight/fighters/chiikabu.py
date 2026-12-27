@@ -10,7 +10,7 @@ FORM 2 - big muscle form: 150 HP, 2.9s attack cooldown.
 - Attack 1 DIVE: flies up for 1s (untouchable, drifts toward the enemy) and crashes down, 30 dmg.
 - Attack 2 PUNCH: a stronger horn charge, 25 dmg on hit (same knockback / wall daze).
 - Passive LAST STAND: the first hit that would kill it leaves it on 1 HP instead.
-- Passive SHRINK BACK (once): if the big form survives 25s it turns back into small Chiikabu
+- Passive SHRINK BACK (once): if the big form survives 40s it turns back into small Chiikabu
   (fresh 50 HP) and the whole cycle restarts - but the second big form stays big for good.
 ALWAYS - naturally takes 5% less damage from everything.
 """
@@ -32,7 +32,7 @@ from .base import BaseFighter
 CHIIKABU_BROWN = (150, 100, 62)
 CHIIKABU_BIG_BROWN = (120, 72, 40)
 BASE_DR = 0.95        # naturally takes 5% less damage
-BIG_FORM_TIME = 25.0  # big form shrinks back after this long (only once)
+BIG_FORM_TIME = 40.0  # big form shrinks back after this long (only once)
 _reflecting = False  # guard so reflected damage never reflects again
 
 
@@ -107,7 +107,7 @@ class ChiikabuFighter(BaseFighter):
         self.form = 2
         self.type = "CHIIKABU_BIG"
         self.color = CHIIKABU_BIG_BROWN
-        self.max_hp = self.hp = 150.0 * self.hp_scale
+        self.max_hp = self.hp = float(round(150 * HP_MULT)) * self.hp_scale
         self._ui_trail = self.hp
         self.radius = int(36 * self.boss_scale)
         self.base_speed = 195.0
@@ -129,12 +129,12 @@ class ChiikabuFighter(BaseFighter):
             world["particles"].append(Particle(self.x, self.y, CHIIKABU_BROWN, 240))
 
     def shrink_back(self, world):
-        """Big form survived 25s -> back to small Chiikabu with fresh HP (only ever once)."""
+        """Big form survived 40s -> back to small Chiikabu with fresh HP (only ever once)."""
         self.reverted = True
         self.form = 1
         self.type = "CHIIKABU"
         self.color = CHIIKABU_BROWN
-        self.max_hp = self.hp = 50.0 * self.hp_scale
+        self.max_hp = self.hp = float(round(50 * HP_MULT)) * self.hp_scale
         self._ui_trail = self.hp
         self.radius = int(26 * self.boss_scale)
         self.base_speed = 240.0
