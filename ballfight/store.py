@@ -5,7 +5,7 @@ import sys
 
 _PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "save.json")
 _KEY = "ballfight_save"
-SET = {"stage": "CLASSIC", "events": True, "sound": True, "shake": True, "numbers": True, "calm": False}
+SET = {"stage": "CLASSIC", "events": False, "music": True, "sfx": False, "voices": True, "shake": True, "numbers": True, "calm": False}
 STATS = {}     # mode -> roster key -> [fights, wins]
 MODES = ("1v1", "2v2", "FFA", "CUP")   # RAID is lopsided on purpose, so it does not count
 
@@ -20,6 +20,8 @@ def load():
                 raw = f.read()
         data = json.loads(str(raw))
         for k, v in data.get("settings", {}).items():
+            if data.get("v", 1) < 2 and k == "events":
+                continue      # saved before random events became off by default
             if k in SET and isinstance(v, type(SET[k])):
                 SET[k] = v
         for m, rows in data.get("stats", {}).items():
@@ -31,7 +33,7 @@ def load():
 
 def save():
     try:
-        raw = json.dumps({"settings": SET, "stats": STATS})
+        raw = json.dumps({"v": 2, "settings": SET, "stats": STATS})
         if sys.platform == "emscripten":
             import platform
             platform.window.localStorage.setItem(_KEY, raw)

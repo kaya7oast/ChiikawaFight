@@ -9,6 +9,8 @@ import random
 
 import pygame
 
+from .store import SET
+
 pygame.mixer.pre_init(22050, -16, 2, 512)
 pygame.init()
 print(f"[Audio] mixer opened as {pygame.mixer.get_init()}")
@@ -82,11 +84,13 @@ SFX_CRAZY = make_sfx(420, 920, 0.20, "square", 0.16)
 
 # ---------------------------------------------------------------- recorded SFX + music (audio/ folder)
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "audio")
-SETTINGS = {"mute": False, "track": None}   # mute is loaded from store.SET["sound"] at start
+SETTINGS = {"mute": False, "track": None}   # mute = the N key: everything off until pressed again
 
 
 class _Sfx:
-    """File sound that can't be spammed (min gap between plays) and respects mute."""
+    """File sound that can't be spammed (min gap between plays) and respects the settings."""
+    group = "sfx"
+
     def __init__(self, name, fallback=None, gap=0.05):
         self.gap, self.last = gap, -9.0
         try:
@@ -97,7 +101,7 @@ class _Sfx:
 
     def play(self, *a, **k):
         now = pygame.time.get_ticks() / 1000.0
-        if SETTINGS["mute"] or now - self.last < self.gap:
+        if SETTINGS["mute"] or not SET[self.group] or now - self.last < self.gap:
             return
         self.last = now
         self.snd.play()
@@ -105,6 +109,8 @@ class _Sfx:
 
 class _Gate:
     """Same mute + spam gate for the generated beeps above."""
+    group = "sfx"
+
     def __init__(self, snd, gap=0.04):
         self.snd, self.gap, self.last = snd, gap, -9.0
 
@@ -131,12 +137,17 @@ SFX_CLICK = _Sfx("click", SFX_SEED)
 SFX_CHEER = _Sfx("cheer", None, 0.5)
 SFX_PAJAMA_SONG = _Sfx("pajama_song", None, 1.0)
 SFX_PAJAMA_SHORT = _Sfx("pajama_short", None, 1.0)
+SFX_PAJAMA_SONG.group = SFX_PAJAMA_SHORT.group = "voices"      # they are singing
+
+
+def _volume():
+    return 0.42 if SET["music"] and not SETTINGS["mute"] else 0.0
 
 
 def duck_music(on):
     """Turn the background music down while somebody sings over it."""
     try:
-        pygame.mixer.music.set_volume(0.0 if SETTINGS["mute"] else 0.08 if on else 0.42)
+        pygame.mixer.music.set_volume(min(_volume(), 0.08) if on and SET["voices"] else _volume())
     except Exception:
         pass
 
@@ -149,7 +160,7 @@ def play_music(track, loop=True):
     SETTINGS["track"] = track
     try:
         pygame.mixer.music.load(os.path.join(AUDIO_DIR, f"music_{track}.ogg"))
-        pygame.mixer.music.set_volume(0.0 if SETTINGS["mute"] else 0.42)
+        pygame.mixer.music.set_volume(_volume())
         pygame.mixer.music.play(-1 if loop else 0)
     except Exception as e:
         print(f"[Music Warning] {track}: {e}")
@@ -157,10 +168,4 @@ def play_music(track, loop=True):
 
 def toggle_mute():
     SETTINGS["mute"] = not SETTINGS["mute"]
-    from . import store
-    store.SET["sound"] = not SETTINGS["mute"]
-    store.save()
-    try:
-        pygame.mixer.music.set_volume(0.0 if SETTINGS["mute"] else 0.42)
-    except Exception:
-        pass
+    duck_music(False)

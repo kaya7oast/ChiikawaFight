@@ -1,9 +1,12 @@
 """
-The Witch (330 HP, 2.3s attack bar, 3-move cycle) - body-swap trickery
+The Witch (350 HP, 2.3s attack bar, 5-move cycle) - body-swap trickery
 - DOLL SWAP: throws a doll. If it hits (8 dmg) she and the victim trade places AND looks for 4s. While swapped,
   45% of the damage aimed at her lands on the victim instead.
 - HEX: three slow homing orbs, 7 dmg each, and each one knocks the victim's attack bar back a bit.
-- MAD DASH: she sprints at the foe cackling: 12 dmg and a big shove. Two tries.
+- MAD DASH: she sprints at the foe cackling: 14.4 dmg and a big shove. Two tries.
+- TOY CURSE: chants while a magic circle closes around a foe (it can still walk out). Caught = 14 dmg and stuck inside a
+  plastic toy for 1.3s. In the story she traps souls in little toy figures like this.
+- BODY DEALER: three little dolls climb out of her sleeve and toddle after the foes: 9 dmg each and a slowed attack bar.
 - SUPER: see Effigy below.
 Picture: witch.png
 """
@@ -115,6 +118,113 @@ class HexOrb:
         pygame.draw.circle(surf, (74, 44, 96), (x, y), 12)
         pygame.draw.circle(surf, PURPLE, (x, y), 9)
         pygame.draw.circle(surf, (236, 214, 255), (x - 3, y - 3), 3)
+
+
+class ToyCurse:
+    """A circle that creeps after one foe, then snaps shut. Whoever is inside becomes a toy for a moment."""
+    CLOSE, R, HOLD = 1.0, 66, 1.3
+
+    def __init__(self, owner, target):
+        self.owner, self.target = owner, getattr(target, "foe", target)
+        self.x, self.y, self.t, self.alive = self.target.x, self.target.y, 0.0, True
+
+    def update(self, dt, enemies, world):
+        self.t += dt
+        if not self.owner.alive:
+            self.alive = False
+            return
+        e = self.target
+        if e.alive:                                    # follows, but slower than most fighters run
+            d = math.hypot(e.x - self.x, e.y - self.y)
+            if d > 1:
+                s = min(d, 125 * dt)
+                self.x += (e.x - self.x) / d * s
+                self.y += (e.y - self.y) / d * s
+        if self.t < self.CLOSE:
+            return
+        self.alive = False
+        world["effects"].append(Shock(self.x, self.y, self.R + 14, PURPLE, 0.35))
+        SFX_SUPER.play()
+        for e in enemies:
+            if e.alive and not e.in_air and math.hypot(e.x - self.x, e.y - self.y) < self.R + e.radius * 0.4:
+                if e.receive_damage(14.0 * self.owner.dmg_mult, self.owner, world) and e.alive and "update" not in e.__dict__:
+                    e.apply_stun(self.HOLD, world)
+                    if e.stun_timer > 0:
+                        world["effects_top"].append(ToyBox(e, self.HOLD))
+
+    def draw(self, surf):
+        k = min(1.0, self.t / self.CLOSE)
+        x, y = int(self.x), int(self.y)
+        pygame.draw.circle(surf, PURPLE, (x, y), self.R, 3)
+        pygame.draw.circle(surf, HEXG, (x, y), int(self.R * (1.75 - 0.75 * k)), 3)
+        pts = [(x + math.cos(self.t * 2.4 + i * math.tau * 2 / 5) * self.R, y + math.sin(self.t * 2.4 + i * math.tau * 2 / 5) * self.R) for i in range(5)]
+        pygame.draw.polygon(surf, PURPLE, pts, 2)
+
+
+class ToyBox:
+    """The clear plastic box a cursed fighter is stuck in."""
+    def __init__(self, f, time):
+        self.f, self.life = f, time
+
+    def update(self, dt):
+        self.life -= dt
+        if not self.f.alive or self.f.stun_timer <= 0:
+            self.life = 0.0
+
+    def draw(self, surf):
+        f = self.f
+        if self.life <= 0 or f.in_air or f.hidden:
+            return
+        r = f.radius
+        w, h = int(r * 2.5), int(r * 2.8)
+        b = pygame.Surface((w, h), pygame.SRCALPHA)
+        pygame.draw.rect(b, (214, 232, 255, 70), b.get_rect(), border_radius=8)
+        pygame.draw.rect(b, (120, 104, 150), b.get_rect(), 3, border_radius=8)
+        pygame.draw.rect(b, (196, 150, 226), (0, h - 13, w, 13), border_bottom_left_radius=8, border_bottom_right_radius=8)
+        pygame.draw.rect(b, (120, 104, 150), (0, h - 13, w, 13), 3, border_bottom_left_radius=8, border_bottom_right_radius=8)
+        pygame.draw.line(b, (255, 255, 255, 190), (9, 26), (24, 9), 4)
+        pygame.draw.line(b, (255, 255, 255, 150), (9, 40), (34, 13), 3)
+        wob = math.sin(self.life * 40) * (3 if self.life < 0.35 else 0)      # rattles just before it pops
+        surf.blit(b, b.get_rect(center=(int(f.x + wob), int(f.y))))
+
+
+class Toddler:
+    """A sackcloth doll that waddles after a foe."""
+    def __init__(self, owner, target, ang):
+        self.owner, self.target = owner, target
+        self.x, self.y, self.t, self.alive = owner.x + math.cos(ang) * 34, owner.y + math.sin(ang) * 34, 0.0, True
+        self.vx, self.vy = math.cos(ang) * 200, math.sin(ang) * 200
+
+    def update(self, dt, enemies, world):
+        self.t += dt
+        if self.t > 5.0 or not self.owner.alive:
+            self.alive = False
+            world["effects"].append(Shock(self.x, self.y, 30, (214, 186, 146), 0.25))
+            return
+        if not self.target.alive:
+            live = [e for e in enemies if e.alive]
+            if not live:
+                return
+            self.target = min(live, key=lambda e: math.hypot(e.x - self.x, e.y - self.y))
+        if self.t > 0.35:
+            a = math.atan2(self.target.y - self.y, self.target.x - self.x)
+            k = min(1.0, dt * 5)
+            self.vx += (math.cos(a) * 185 - self.vx) * k
+            self.vy += (math.sin(a) * 185 - self.vy) * k
+        self.x = max(ARENA_RECT.left + 14, min(ARENA_RECT.right - 14, self.x + self.vx * dt))
+        self.y = max(ARENA_RECT.top + 14, min(ARENA_RECT.bottom - 14, self.y + self.vy * dt))
+        for e in enemies:
+            if e.alive and not e.in_air and math.hypot(e.x - self.x, e.y - self.y) < e.radius + 13:
+                self.alive = False
+                if e.receive_damage(9.0 * self.owner.dmg_mult, self.owner, world):
+                    bar = e if hasattr(e, "cd_timer") else e.team_ref
+                    if bar is not None and hasattr(bar, "cd_timer"):
+                        bar.cd_timer = max(0.0, bar.cd_timer - 0.25)
+                return
+
+    def draw(self, surf):
+        pygame.draw.ellipse(surf, (120, 104, 130), (self.x - 13, self.y + 13, 26, 8))
+        draw_doll(surf, self.x, self.y - abs(math.sin(self.t * 9)) * 5, 0.72, int(math.sin(self.t * 9) * 3) * 5)
 
 
 _GREY = {}
@@ -258,7 +368,7 @@ class Effigy(BaseFighter):
 
 class WitchFighter(BaseFighter):
     def __init__(self, x, y):
-        super().__init__("WITCH", x, y, hp=330 / HP_MULT, color=HEXG, radius=32, speed=220.0)
+        super().__init__("WITCH", x, y, hp=350 / HP_MULT, color=HEXG, radius=32, speed=220.0)
         self.cd_max, self.cd_timer, self.idx = 2.3, 0.0, 0
         self.victim, self.swap_t, self._sharing = None, 0.0, False
         self.move, self.tries, self.dir, self.hit, self.t = None, 0, (1.0, 0.0), set(), 0.0
@@ -337,6 +447,13 @@ class WitchFighter(BaseFighter):
                     for k in (-1, 0, 1):
                         world["projectiles"].append(HexOrb(self, random.choice(living), a + k * 0.9))
                     SFX_CHARGE.play()
+                elif self.move == "CURSE":
+                    world["hazards"].append(ToyCurse(self, near))
+                    SFX_CHARGE.play()
+                elif self.move == "DOLLS":
+                    for k in (-1, 0, 1):
+                        world["projectiles"].append(Toddler(self, random.choice(living), a + k * 1.1))
+                    SFX_BOING.play()
                 else:
                     self.tries = 2
                     self.rush(near)
@@ -354,7 +471,7 @@ class WitchFighter(BaseFighter):
             for e in living:
                 if e not in self.hit and not e.in_air and math.hypot(e.x - self.x, e.y - self.y) < self.radius + e.radius + 5:
                     self.hit.add(e)
-                    e.receive_damage(12.0 * self.dmg_mult, self, world)
+                    e.receive_damage(14.4 * self.dmg_mult, self, world)
                     e.apply_knockback(self.dir[0] * 880, self.dir[1] * 880, self, wall_damage=True)
             if self.state_timer <= 0:
                 if self.tries > 0 and not self.hit:
@@ -367,7 +484,7 @@ class WitchFighter(BaseFighter):
             self.cd_timer += dt * self.cd_rate()
             if self.cd_timer >= self.cd_max:
                 self.cd_timer = 0.0
-                self.move = ("SWAP", "HEX", "DASH")[self.idx % 3]
+                self.move = ("SWAP", "CURSE", "DASH", "DOLLS", "HEX")[self.idx % 5]
                 self.idx += 1
                 self.state, self.state_timer = "CAST", 0.45
                 SFX_JUMP.play()

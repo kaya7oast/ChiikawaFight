@@ -9,7 +9,7 @@ then tap a fighter to put them in it, then **FIGHT!** During a match: **MENU** (
 
 **Modes:** 1v1, 2v2 (some pairs have a TEAM COMBO), FFA (4-6 fighters), RAID (3 vs a giant boss), CUP (8-fighter knockout).
 **During a fight:** tap **VS** (or `F`) for x1/x2/x3 speed, `N` mutes.
-**Gear button:** settings (stage, random events, sound, shake, damage numbers, calm effects), win stats and the Character Journal. Saved in `save.json`.
+**Gear button:** settings (stage, random events, music, sound effects, voices, shake, damage numbers, calm effects), win stats and the Character Journal. Saved in `save.json`.
 
 ## The big upgrade: where things live
 - `supers.py` - one SUPER per roster entry (`@super_move("KEY", "NAME", "tag")`) + the cut-in

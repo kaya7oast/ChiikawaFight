@@ -2,7 +2,7 @@
 import pygame
 
 from . import registry, store
-from .audio import SETTINGS, toggle_mute
+from .audio import duck_music
 from .combos import partners
 from .config import WIDTH, WHITE, DEKATSUYO_GOLD
 from .drawing import draw_outlined_text
@@ -61,7 +61,9 @@ MOVES = {
                    ("The Price", "every wish backfires later")],
     "WITCH": [("Doll Swap", "trades bodies: hits on her hurt you"),
               ("Hex", "3 homing orbs, slow your attacks"),
-              ("Mad Dash", "sprints at you, cackling")],
+              ("Mad Dash", "sprints at you, cackling"),
+              ("Toy Curse", "a circle closes in: caught = stuck in a toy box"),
+              ("Body Dealer", "three little dolls toddle after you")],
     "ODE": [("Boulder", "a huge rock, wide splash"),
             ("Roll", "rolls around bouncing off walls"),
             ("Thump", "a shockwave ring you can dodge"),
@@ -121,11 +123,10 @@ class Pages:
             SET["stage"] = opts[(opts.index(cur) + 1) % len(opts)]
             store.save()
         elif a[0] == "TOGGLE":
-            if a[1] == "sound":
-                toggle_mute()
-            else:
-                SET[a[1]] = not SET[a[1]]
-                store.save()
+            SET[a[1]] = not SET[a[1]]
+            store.save()
+            if a[1] == "music":
+                duck_music(False)
         elif a[0] == "TAB":
             self.mode = a[1]
         elif a[0] == "RESET":
@@ -161,29 +162,31 @@ class Pages:
         b = self.menu._button
         b(surf, pygame.Rect(24, 88, 238, 92), "JOURNAL", (190, 170, 240), ("PAGE", "JOURNAL"), "moves, supers, best partners")
         b(surf, pygame.Rect(278, 88, 238, 92), "WIN STATS", (140, 180, 235), ("PAGE", "STATS"), "who is on top?")
-        stage = SET["stage"]
+        stage = SET["stage"] if SET["stage"] in STAGES or SET["stage"] == "RANDOM" else "CLASSIC"
         note = "no hazards" if stage == "CLASSIC" else "a new one each match" if stage == "RANDOM" else STAGES[stage]["note"]
         rows = [("STAGE", "Stage", note, None),
                 ("events", "Random events", "surprises in the middle of a match", SET["events"]),
-                ("sound", "Sound", "music, effects and voices", not SETTINGS["mute"]),
+                ("music", "Music", "the background songs", SET["music"]),
+                ("sfx", "Sound effects", "hits, whooshes, button clicks", SET["sfx"]),
+                ("voices", "Voices", "the characters talking and singing", SET["voices"]),
                 ("shake", "Screen shake", "the camera kicks on big hits", SET["shake"]),
                 ("numbers", "Damage numbers", "and other pop-up words", SET["numbers"]),
                 ("calm", "Calm effects", "smaller sparks, no confetti bits on hits", SET["calm"])]
         for i, (k, name, sub, on) in enumerate(rows):
-            r = pygame.Rect(24, 212 + i * 98, WIDTH - 48, 84)
+            r = pygame.Rect(24, 204 + i * 92, WIDTH - 48, 80)
             self._panel(surf, r)
             t = get_font(22).render(name, True, INK)
-            surf.blit(t, (r.x + 20, r.y + 16))
+            surf.blit(t, (r.x + 20, r.y + 13))
             t = fit_font(sub, 280, 14, 10, bold=False).render(sub, True, (124, 112, 138))
-            surf.blit(t, (r.x + 20, r.y + 49))
+            surf.blit(t, (r.x + 20, r.y + 46))
             if on is None:
-                q = pygame.Rect(r.right - 152, r.y + 18, 134, 48)
+                q = pygame.Rect(r.right - 152, r.y + 16, 134, 48)
                 pygame.draw.rect(surf, (150, 205, 150), q, border_radius=24)
                 pygame.draw.rect(surf, INK, q, 3, border_radius=24)
                 draw_outlined_text(surf, get_font(18), stage.title(), WHITE, INK, q.center, 2)
                 self.menu.hits.append((r, ("STAGE",)))
             else:
-                q = pygame.Rect(r.right - 104, r.y + 21, 84, 42)
+                q = pygame.Rect(r.right - 104, r.y + 19, 84, 42)
                 pygame.draw.rect(surf, (250, 190, 90) if on else GREY, q, border_radius=21)
                 pygame.draw.rect(surf, INK, q, 3, border_radius=21)
                 kx = q.right - 21 if on else q.x + 21

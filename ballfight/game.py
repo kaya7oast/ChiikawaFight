@@ -6,7 +6,7 @@ import pygame
 
 from .config import WIDTH, HEIGHT, FPS, WHITE, ARENA_RECT
 from .assets import init_assets
-from .audio import SETTINGS, SFX_WARN, SFX_CHARGE, SFX_CHEER, SFX_CLICK, play_music, toggle_mute
+from .audio import SFX_WARN, SFX_CHARGE, SFX_CHEER, SFX_CLICK, play_music, toggle_mute
 from .cup import Cup
 from .juice import init_fx, BigText, Confetti
 from . import store
@@ -170,7 +170,6 @@ async def main():
     init_fx()
     frame = pygame.Surface((WIDTH, HEIGHT))
     store.load()
-    SETTINGS["mute"] = not SET["sound"]
     menu = SelectMenu()
     screen_mode = "MENU"  # MENU, BRACKET (cup) or FIGHT
     cup = match = None
