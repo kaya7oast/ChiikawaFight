@@ -1,7 +1,7 @@
 """
 Kani (250 HP, 2.95s attack cooldown, 2-move cycle)
 - Attack 1 BOOK TOSS: 4 big books thrown in a cross (90 deg apart), each bounces off walls
-  5 times, 10 dmg on hit.
+  5 times, 7 dmg on hit.
 - Attack 2 READING: runs to the middle and reads; random letters fly at the enemy (4 dmg each).
   Takes 50% less damage while reading.
 - Passive MOMONGA ASSIST: every 15s Momonga charges across the arena (35 dmg).
@@ -272,7 +272,9 @@ class KaniFighter(BaseFighter):
                     aim = math.atan2(nearest.y - self.y, nearest.x - self.x)
                     volley = BookVolley()
                     for k in range(4):  # 4 books, 90 deg apart
-                        world["projectiles"].append(BookProjectile(self.x, self.y, aim + k * math.tau / 4, self, volley, BOOK_COLORS[k]))
+                        book = BookProjectile(self.x, self.y, aim + k * math.tau / 4, self, volley, BOOK_COLORS[k])
+                        book.damage = 7.0
+                        world["projectiles"].append(book)
                     SFX_SPIN.play()
                 elif move == "READ":
                     self.state = "READ_MOVE"

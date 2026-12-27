@@ -1,9 +1,10 @@
 """
 Kurimanju (250 HP, 2.0s attack cooldown, 3-move cycle) - drunken-master kit
 - Passive TIPSY: every attack starts with a drink (+1 Tipsy, max 3). Each level: +10% damage, +8% speed and a
-  wobblier walk. After attacking at Tipsy 3 he dozes off for 1.3s (takes 15% more damage), then wakes up sober with +6 HP.
-- Attack 1 CAN TOSS: finishes the can and throws it. 10 dmg, bounces off 3 walls; where it lands or hits it leaves a
-  spill (5s). Foes who touch a spill SLIP: 4 dmg and they skid off spinning (wall slams hurt).
+  wobblier walk. After attacking at Tipsy 3 he dozes off for 1.3s (takes 15% more damage), then wakes up sober with +20 HP.
+- Passive LIQUID COURAGE: the 3rd drink rolls +10% attack or 15% less damage taken; it lasts until the next 3rd drink rerolls it.
+- Attack 1 CAN TOSS: finishes the can and throws it. 15 dmg, bounces off 3 walls; where it lands or hits it leaves a
+  big spill (5s). Foes who touch a spill SLIP: 4 dmg and they skid off spinning (wall slams hurt).
 - Attack 2 DRUNKEN STAGGER: two sideways lurches (8 dmg body bump each) then a stick swing (16 dmg, big knockback,
   2s daze). Hard to predict, but it can miss.
 - Attack 3 HAAAAH: one deep satisfied sigh, a cone in front of him: 15 dmg, pushes, 2s daze. Short range.
@@ -26,6 +27,7 @@ KURI_BROWN = (176, 118, 70)
 BEER_GOLD = (246, 196, 60)
 INK = (74, 50, 40)
 MAX_TIPSY, NAP_TIME = 3, 1.3
+COURAGE = {"ATK": ("ATK +10%", (235, 90, 70)), "DEF": ("DEF +15%", (90, 150, 230))}
 CONE_LEN, CONE_HALF = 220.0, 0.7
 
 
@@ -51,7 +53,7 @@ def draw_stick(surf, cx, cy, angle, length=50, color=(140, 95, 55)):
 
 class Spill:
     """Slippery puddle (world['floor'])."""
-    RX, RY = 50, 27
+    RX, RY = 65, 35
 
     def __init__(self, x, y, owner):
         self.x = max(ARENA_RECT.left + 40, min(ARENA_RECT.right - 40, x))
@@ -122,7 +124,7 @@ class CanProjectile:
                 return
         for e in enemies:
             if e.alive and not e.in_air and math.hypot(self.x - e.x, self.y - e.y) <= r + e.radius:
-                e.receive_damage(10.0 * self.owner.dmg_mult, self.owner, world)
+                e.receive_damage(15.0 * self.owner.dmg_mult, self.owner, world)
                 e.apply_knockback(self.vx * 0.8, self.vy * 0.8, self.owner)
                 self.splat(world)
                 return
@@ -170,13 +172,19 @@ class KurimanjuFighter(BaseFighter):
         self.cd_timer = 0.0
         self.attack_index = random.randrange(3)
         self.tipsy, self.sway, self.aim = 0, 0.0, 0.0
+        self.courage = None          # None / "ATK" / "DEF"
         self.move, self.target = None, None
         self.steps, self.bumped, self.zig = 0, set(), 1
         self.dir = (0.0, 0.0)
 
     # ---- tipsy ----
     def drink(self, world):
-        self.set_tipsy(min(MAX_TIPSY, self.tipsy + 1))
+        n = min(MAX_TIPSY, self.tipsy + 1)
+        if n == MAX_TIPSY:
+            self.courage = random.choice(("ATK", "DEF"))
+            label, col = COURAGE[self.courage]
+            world["popups"].append(FloatingPopup(self.x, self.y - 74, label, col, WHITE, 19, 1.3))
+        self.set_tipsy(n)
         SFX_WEED.play()
         label = ("", "sip...", "tipsy~", "WASTED!")[self.tipsy]
         world["popups"].append(FloatingPopup(self.x, self.y - 50, label, BEER_GOLD, WHITE, 15 + self.tipsy * 3, 0.9))
@@ -185,12 +193,16 @@ class KurimanjuFighter(BaseFighter):
         # speed is scaled up/down (not overwritten) so boss mode's slower walk is kept
         self.base_speed *= (1 + 0.08 * n) / (1 + 0.08 * self.tipsy)
         self.tipsy = n
-        self.dmg_mult = 1.0 + 0.10 * n
+        self.apply_buffs()
+
+    def apply_buffs(self, napping=False):
+        self.dmg_mult = (1.0 + 0.10 * self.tipsy) * (1.10 if self.courage == "ATK" else 1.0)
+        self.dmg_taken_mult = (1.15 if napping else 1.0) * (0.85 if self.courage == "DEF" else 1.0)
 
     def end_move(self, world):
         if self.tipsy >= MAX_TIPSY:
             self.state, self.state_timer = "NAP", NAP_TIME
-            self.dmg_taken_mult = 1.15
+            self.apply_buffs(napping=True)
             world["popups"].append(FloatingPopup(self.x, self.y - 50, "zzz...", (150, 170, 230), WHITE, 22, 1.2))
         else:
             self.state = "ROAM"
@@ -222,10 +234,9 @@ class KurimanjuFighter(BaseFighter):
             self.state_timer -= dt
             if self.state_timer <= 0:
                 self.set_tipsy(0)
-                self.dmg_taken_mult = 1.0
-                self.hp = min(self.max_hp, self.hp + 6)
+                self.hp = min(self.max_hp, self.hp + 20)
                 self.state = "ROAM"
-                world["popups"].append(FloatingPopup(self.x, self.y - 50, "+6 refreshed!", HP_GREEN, WHITE, 18, 0.8))
+                world["popups"].append(FloatingPopup(self.x, self.y - 50, "+20 refreshed!", HP_GREEN, WHITE, 18, 0.8))
             return
         if self.state != "ROAM" and tgt is None:
             self.state = "ROAM"
@@ -365,6 +376,12 @@ class KurimanjuFighter(BaseFighter):
             p = (cx - 14 + i * 14, cy + self.radius + 13)
             pygame.draw.circle(surf, INK, p, 6)
             pygame.draw.circle(surf, BEER_GOLD if i < self.tipsy else (226, 218, 210), p, 4)
+        if self.courage:
+            label, col = COURAGE[self.courage]
+            t = get_font(11).render(label, True, WHITE)
+            r = t.get_rect(center=(cx, cy + self.radius + 28)).inflate(8, 2)
+            pygame.draw.rect(surf, col, r, border_radius=6)
+            surf.blit(t, t.get_rect(center=r.center))
         if self.stun_timer > 0:
             draw_dashed_circle(surf, MEDUSA_PURPLE, (cx, cy), self.radius + 6, 3, 16)
 

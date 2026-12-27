@@ -138,12 +138,12 @@ def grey_avatar(typ, d):
 
 class Effigy(BaseFighter):
     """
-    The Witch's super: a grey copy of one foe, stuck in the middle of the arena for 22s. Everyone can hit it (even
-    the one it copies!) and 70% of whatever it takes goes to the real one. Nothing moves it. It steps out (clock paused) while Kani is
+    The Witch's super: a grey copy of one foe, stuck in the middle of the arena for 15s. Everyone can hit it (even
+    the one it copies!) and 75% of whatever it takes goes to the real one. Nothing moves it. It steps out (clock paused) while Kani is
     using the middle to read, or for her super.
     """
     core = hud = False
-    TIME, SHARE = 22.0, 0.70
+    TIME, SHARE = 15.0, 0.75
 
     def __init__(self, owner, foe, x, y):
         super().__init__(foe.type, x, y, hp=1, color=(150, 146, 162), radius=max(32, foe.radius), speed=0.0)

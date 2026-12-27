@@ -45,7 +45,7 @@ MOVES = {
     "KURIMANJU": [("Can Toss", "ricochets, leaves slippery spills"),
                   ("Drunken Stagger", "zigzag bumps into a stick swing"),
                   ("Haaaah", "boozy breath in front, dazes"),
-                  ("Tipsy", "3 drinks = strong, then a nap")],
+                  ("Tipsy", "3rd drink: ATK or DEF buff, then a nap")],
     "SHISA": [("Ramen Lob", "bowls that leave burning pools"),
               ("Yoroi-san", "her sensei charges across"),
               ("Study", "pauses to study, +7 dmg forever")],

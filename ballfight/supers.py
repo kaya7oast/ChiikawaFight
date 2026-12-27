@@ -849,7 +849,7 @@ class PajamaSuper(Super):
             world["shake"] = max(world["shake"], 4)
             for e in live:
                 if any(self.tile(i, j).inflate(8, 8).collidepoint(e.x, e.y) for i, j in self.lit):
-                    if self.hit(e, 8, world):
+                    if self.hit(e, 9.2, world):
                         e.squash = 0.25
             for f in band:
                 self.notes.append([f.x, f.y + 20, random.uniform(-60, 60), random.uniform(90, 190), random.choice(RAINBOW), random.uniform(0, 6)])
@@ -863,7 +863,7 @@ class PajamaSuper(Super):
             SFX_CHEER.play()
             for e in live:
                 boom(world, e.x, e.y, 110, (255, 170, 210), 12)
-                self.hit(e, 13, world, random.uniform(-900, 900), random.uniform(-200, 900), 1.0)
+                self.hit(e, 14.95, world, random.uniform(-900, 900), random.uniform(-200, 900), 1.0)
 
     def draw(self, surf):
         from .fighters.pajama import draw_note
@@ -955,7 +955,7 @@ class GoblinSuper(Super):
             boom(world, e.x, e.y, 170, (255, 214, 110), 17)
             for o in live:
                 if math.hypot(o.x - e.x, o.y - e.y) < 95 + o.radius:
-                    self.hit(o, 14 + min(16, self.loot * 0.8), world, random.uniform(-800, 800), random.uniform(-800, 800), 1.5)
+                    self.hit(o, 15, world, random.uniform(-800, 800), random.uniform(-800, 800), 1.5)
 
     def draw(self, surf):
         from .fighters.goblin import draw_sack

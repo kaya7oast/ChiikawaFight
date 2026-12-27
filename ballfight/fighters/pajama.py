@@ -1,9 +1,10 @@
 """
-Pajama Party (4 x 105 HP, one shared 2.1s attack bar) - a dance squad that attacks on the beat
+Pajama Party (4 x 115 HP, one shared 2.1s attack bar) - a dance squad that attacks on the beat
+(damage numbers below are before their flat +15%)
 - CONGA LINE: single file straight through the target, 10 dmg per dancer.
 - RING DANCE: they circle the target and close in; every beat inside the ring hurts (7), last beat pops (12).
 - SING-ALONG: three beats of music notes, one from each dancer (6 dmg, gently homing).
-- Passive ENCORE: for every member down, the others heal 10 and hit 22% harder.
+- Passive ENCORE: for every member down, the others heal 15 and hit 22% harder.
 """
 import math
 import random
@@ -65,7 +66,7 @@ class NoteShot:
 
 class Dancer(SquadMember):
     def __init__(self, i, x, y):
-        super().__init__(TYPES[i], x, y, 105 / HP_MULT, COLS[i], 23, 205.0)
+        super().__init__(TYPES[i], x, y, 115 / HP_MULT, COLS[i], 23, 205.0)
 
 
 class PajamaTeam(SquadTeam):
@@ -79,13 +80,13 @@ class PajamaTeam(SquadTeam):
         if down > getattr(self, "down", 0):
             for f in self.fighters:
                 if f.alive:
-                    gain = 10.0 * (down - getattr(self, "down", 0))
+                    gain = 15.0 * (down - getattr(self, "down", 0))
                     f.hp = min(f.max_hp, f.hp + gain)
                     world["popups"].append(FloatingPopup(f.x, f.y - 34, f"+{int(gain)}", HP_GREEN, WHITE, 18))
             SFX_HEAL.play()
         self.down = down
         for f in self.fighters:
-            f.dmg_mult = 1.0 + 0.22 * down
+            f.dmg_mult = 1.15 * (1.0 + 0.22 * down)   # 1.15 = flat +15% buff on every move
         super().update(dt, enemies, world)
 
     def begin(self, world):
