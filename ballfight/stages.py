@@ -7,7 +7,7 @@ import pygame
 
 from .config import ASSET_DIR, ARENA_RECT, WIDTH, HEIGHT, WHITE
 from .audio import SFX_BOING, SFX_WHOOSH, SFX_BOOM, SFX_WARN, SFX_SPLASH
-from .juice import Shock, HitSpark, glow, say
+from .juice import Shock, HitSpark, glow
 
 FULL = ARENA_RECT.copy()
 
@@ -254,14 +254,13 @@ class Gusts:
             if self.timer <= 0:
                 self.timer, self.left, self.dir = random.uniform(6, 9), 1.7, random.choice((-1, 1))
                 SFX_WHOOSH.play()
-                say(world, "Whoa, that wind!", (255, 214, 150))
         world["wind"] = self.dir * 420 * min(1, self.left) if self.left > 0 else 0
 
     def draw_top(self, surf):
         if self.left <= 0:
             return
-        for i in range(12):
-            y = FULL.top + 24 + i * 46
+        for i in range(10):
+            y = FULL.top + 30 + i * 66
             x = FULL.left + ((self.t * 900 * self.dir + i * 173) % FULL.width)
             ln = 60 + i * 37 % 80
             pts = [(x + k * ln / 5 * self.dir, y + math.sin(k * 0.9 + i) * 5) for k in range(6)]

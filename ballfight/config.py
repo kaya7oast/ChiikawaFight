@@ -6,9 +6,9 @@ import pygame
 # WINDOW & ARENA CONFIGURATION
 # ==========================================
 WIDTH, HEIGHT = 540, 960            # 9:16, fits phones nicely
-ARENA_W, ARENA_H = 500, 560
+ARENA_W, ARENA_H = 500, 676
 ARENA_SIZE = ARENA_W                # (kept for older code that assumed a square arena)
-ARENA_RECT = pygame.Rect((WIDTH - ARENA_W) // 2, 210, ARENA_W, ARENA_H)
+ARENA_RECT = pygame.Rect((WIDTH - ARENA_W) // 2, 202, ARENA_W, ARENA_H)
 FPS = 60
 
 # Everyone's health is multiplied by this (1.0 = the numbers written in fighters/*.py)

@@ -114,6 +114,14 @@ class FloatingPopup:
         self.life = life
         self.font = get_font(size)
 
+    def add(self, n, x, y):
+        self.total += n
+        self.text = f"-{self.total}"
+        self.font = get_font(min(40, 20 + self.total // 2))
+        self.life = max(self.life, 0.6)
+        self.x += (max(ARENA_RECT.left + 26, min(ARENA_RECT.right - 26, x)) - self.x) * 0.5
+        self.y += (max(ARENA_RECT.top + 14, y) - self.y) * 0.5
+
     def update(self, dt):
         self.y -= 32 * dt
         self.life -= dt
@@ -123,7 +131,8 @@ class FloatingPopup:
             return
         base = self.font.render(self.text, True, self.color)
         out = self.font.render(self.text, True, self.outline)
-        cx, cy = int(self.x), int(self.y)
+        half = base.get_width() // 2 + 4
+        cx, cy = max(ARENA_RECT.left + half, min(ARENA_RECT.right - half, int(self.x))), int(self.y)
         for ox, oy in [(-2, 0), (2, 0), (0, -2), (0, 2), (-2, -2), (2, 2)]:
             surf.blit(out, out.get_rect(center=(cx + ox, cy + oy)))
         surf.blit(base, base.get_rect(center=(cx, cy)))

@@ -15,7 +15,7 @@ from .assets import get_avatar
 from .drawing import draw_ball_avatar
 from .effects import FloatingPopup, Particle
 from .fonts import get_font, fit_font
-from .juice import RAINBOW, HitSpark, Waterspout, whirl_frames, Shock, Trail, glow, name_of, outlined, say
+from .juice import steal, RAINBOW, HitSpark, Waterspout, whirl_frames, Shock, Trail, glow, name_of, outlined
 from .stages import FULL, star_poly
 from .voices import play_voice
 from .world_objects import DekatsuyoRunner
@@ -148,8 +148,6 @@ class DuoSuper(Super):
         for f in self.pair:
             f.hp = min(f.max_hp, f.hp + 15)
         play_voice("hachiware_oi", cooldown=0)
-        if True in self.ghost:
-            say(world, "Their friend is still with them...!", (190, 220, 255))
 
     def tick(self, dt, live, world):
         self.r = min(118.0, self.r + 90 * dt)
@@ -260,7 +258,6 @@ class MomongaSuper(Super):
         self.a0 = math.atan2((o.y - ARENA_RECT.centery) / 1.1, o.x - ARENA_RECT.centerx)
         self.base = (o.x, o.y)
         play_voice("momonga_silly", "momonga_ushya", cooldown=0)
-        say(world, "Momonga demands praise. Everyone, line up!", (190, 228, 255))
 
     def release(self, world):
         for e in getattr(self, "fans", ()):
@@ -778,12 +775,18 @@ class SirenSuper(Super):
         SFX_BOOM.play()
         world["shake"] = max(world["shake"], 15)
         world["effects_top"].append(Waterspout(self.x, self.y))
+        # spat out hard, straight at the nearest waiting vine if she has any growing
+        vines = [h for h in world["hazards"] if type(h).__name__ == "Vine" and h.owner is self.owner and h.alive and h.whip_anim <= 0]
         for e in live:
             dx, dy = e.x - self.x, e.y - self.y
             d = math.hypot(dx, dy)
-            if d < 200:
-                a = math.atan2(dy, dx) if d > 30 else random.uniform(0, math.tau)
-                self.hit(e, 18, world, math.cos(a) * 1250, math.sin(a) * 1250, 1.5)
+            if d < 210:
+                if vines:
+                    v = min(vines, key=lambda v: math.hypot(v.x - e.x, v.y - e.y))
+                    a = math.atan2(v.y - e.y, v.x - e.x)
+                else:
+                    a = math.atan2(dy, dx) if d > 30 else random.uniform(0, math.tau)
+                self.hit(e, 10, world, math.cos(a) * 2600, math.sin(a) * 2600)
 
     def draw(self, surf):
         fr = whirl_frames()
@@ -825,7 +828,6 @@ class PajamaSuper(Super):
         from .fighters.pajama import sing
         duck_music(True)
         sing()
-        say(world, "Watch the dancers: whoever jumps, their lane is next!", (255, 200, 226))
 
     def release(self, world):
         duck_music(False)
@@ -936,7 +938,7 @@ class GoblinSuper(Super):
                             SFX_COIN.play()
                             f.hp = min(f.max_hp, f.hp + 1.0)
                             if e.team_ref:
-                                e.team_ref.meter = max(0.0, e.team_ref.meter - 2)
+                                steal(world, e, None, 2.0)
         else:
             if self.drop is None:
                 self.drop = self.near(live)
@@ -1052,7 +1054,6 @@ class OdeSuper(Super):
         self.k, self.cd, self.dropped = 1.0, {}, False
         self.shapes = [[random.uniform(0.84, 1.1) for _ in range(9)] for _ in range(4)]
         self.rocks = []
-        say(world, "Four rocks?! Ode, be careful...", (240, 226, 150))
 
     def loop(self, p):
         """Where a rock is at p (0-1): a big arc overhead, then a quick low pass from hand to hand."""
@@ -1095,7 +1096,6 @@ class OdeSuper(Super):
             self.dropped = True
             SFX_BOING.play()
             world["popups"].append(FloatingPopup(o.x, o.y - o.radius * self.k - 26, "WHOOPS!", (240, 96, 90), WHITE, 30, 1.2))
-            say(world, "He dropped them! LOOK OUT!", (255, 160, 140))
             lucky = random.randrange(4)
             for i, (x, y) in enumerate(self.rocks):
                 e = random.choice(live)
@@ -1142,7 +1142,6 @@ class WitchSuper(Super):
         world["effigies"].append(self.doll)
         SFX_SPLASH.play()
         world["effects"].append(Shock(x, y, 130, (176, 116, 222), 0.5))
-        say(world, f"The Witch made a copy of {name_of(foe)}. Do NOT hit it!", (206, 170, 240))
 
     def draw(self, surf):
         o = self.owner
@@ -1159,18 +1158,22 @@ class WitchSuper(Super):
 READY = {"ROAM", "SING", "EATING", "WEEDING", "STUDY"}
 
 
-def step_supers(world, teams, dt):
+def step_supers(world, teams, dt, sides=()):
     """Charge bars; fire a super when one is full. Returns True if a cut-in just started."""
     if world.get("demo"):
         return
     if world.get("super"):
         return
     for t in teams:
-        t.meter = min(100.0, t.meter + 1.1 * dt)
+        t.meter = min(100.0, t.meter + 1.1 * dt * world.get("charge", 1.0))
     for t in random.sample(teams, len(teams)):
         cls = SUPERS.get(t.info["key"])
         if t.meter < 100 or cls is None:
             continue
+        if world.get("mode") == "2v2":
+            from .combos import try_combo
+            if try_combo(world, t, sides):
+                return
         cand = [f for f in t.fighters if f.core and f.alive and not f.in_air and not f.grabbed_by and f.stun_timer <= 0 and f.state in READY]
         if t.info["key"] == "DUO" and any(f.grabbed_by for f in t.fighters):
             continue
@@ -1192,7 +1195,6 @@ def launch(world, team, caster, cls):
     if cam:
         cam.focus(caster.x, caster.y, 1.18, 0.3)
     SFX_SUPER.play()
-    say(world, f"{name_of(caster)}: {cls.title}!!", caster.color)
 
 
 def step_cutin(world, dt, foes):
@@ -1249,7 +1251,11 @@ def draw_cutin(surf, world):
     px = -160 + 296 * slide + t * 16
     if k_out < 1:
         px += (1 - k_out) * 500
-    types = [f.type for f in s.team.fighters if f.core][:4] if s.team.info["key"] in ("DUO", "PAJAMA", "GOBLIN") else [o.type]
+    pair = getattr(s, "is_combo", False)
+    if pair:
+        types = [f.type for f in (s.a, s.b)]
+    else:
+        types = [f.type for f in s.team.fighters if f.core][:4] if s.team.info["key"] in ("DUO", "PAJAMA", "GOBLIN") else [o.type]
     for i, ty in enumerate(reversed(types)):
         j = len(types) - 1 - i
         if len(types) > 2:      # squads: two rows of two
@@ -1259,7 +1265,7 @@ def draw_cutin(surf, world):
     if "txt" not in c:
         c["txt"] = pygame.transform.rotozoom(outlined(s.title, fit_font(s.title, 258, 46, 18), WHITE, (44, 30, 58), 5), 11, 1)
         c["sub"] = pygame.transform.rotozoom(outlined(s.tag, fit_font(s.tag, 240, 19, 11), (255, 234, 150), (44, 30, 58), 3), 11, 1)
-        c["lab"] = pygame.transform.rotozoom(outlined("SUPER!", get_font(26), (255, 214, 90), (44, 30, 58), 4), 11, 1)
+        c["lab"] = pygame.transform.rotozoom(outlined("TEAM COMBO!" if pair else "SUPER!", get_font(26), (255, 214, 90), (44, 30, 58), 4), 11, 1)
     tx = WIDTH + 260 - (260 + WIDTH - 402) * min(1.0, max(0.0, t - 0.08) / 0.2) - t * 10
     if k_out == 1.0:
         surf.blit(c["lab"], c["lab"].get_rect(center=(tx - 40, cy - 66)))

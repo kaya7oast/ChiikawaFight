@@ -2,7 +2,8 @@
 Pajama Party (4 x 115 HP, one shared 2.1s attack bar) - a dance squad that attacks on the beat
 (damage numbers below are before their flat +15%)
 - CONGA LINE: single file straight through the target, 10 dmg per dancer.
-- RING DANCE: they circle the target and close in; every beat inside the ring hurts (7), last beat pops (12).
+- BROOM SPIN: all of them spin on the spot with a broom. 20 dmg per broom, +10 for every member already down
+  (flat, the +15% and ENCORE do not apply).
 - SING-ALONG: three beats of music notes, one from each dancer (6 dmg, gently homing).
 - Passive ENCORE: for every member down, the others heal 15 and hit 22% harder.
 """
@@ -73,13 +74,41 @@ class NoteShot:
         draw_note(surf, self.x, self.y + math.sin(self.t * 12) * 4, self.col, 1.0, self.t * 9)
 
 
+BROOM = 88     # reach of a broom from a dancer's middle
+
+
+def draw_broom(surf, x, y, a, length):
+    ca, sa = math.cos(a), math.sin(a)
+    p = lambda d, o=0.0: (x + ca * d - sa * o, y + sa * d + ca * o)
+    n = length - 26
+    pygame.draw.line(surf, (74, 54, 60), p(-20), p(n), 9)
+    pygame.draw.line(surf, (196, 146, 96), p(-20), p(n), 5)
+    head = [p(n - 2, -6), p(n - 2, 6), p(length, 17), p(length + 3, 0), p(length, -17)]
+    pygame.draw.polygon(surf, (246, 208, 110), head)
+    for o in (-9, 0, 9):
+        pygame.draw.line(surf, (206, 158, 70), p(n + 4, o * 0.4), p(length - 1, o), 2)
+    pygame.draw.polygon(surf, (74, 54, 60), head, 3)
+    pygame.draw.line(surf, (226, 92, 104), p(n + 2, -7), p(n + 2, 7), 5)
+
+
 class Dancer(SquadMember):
+    broom, broom_out = None, False
+
+    def draw(self, surf, enemies):
+        if self.alive and self.broom is not None:
+            if self.broom_out:      # one clean sweep behind the broom
+                box = pygame.Rect(0, 0, BROOM * 2, BROOM * 2)
+                box.center = (int(self.x), int(self.y))
+                pygame.draw.arc(surf, self.color, box, -self.broom, -self.broom + 1.3, 6)
+            draw_broom(surf, self.x, self.y, self.broom, BROOM)
+        super().draw(surf, enemies)
+
     def __init__(self, i, x, y):
         super().__init__(TYPES[i], x, y, 115 / HP_MULT, COLS[i], 23, 205.0)
 
 
 class PajamaTeam(SquadTeam):
-    MOVES, CD = ("conga", "ring", "sing"), 2.1
+    MOVES, CD = ("conga", "broom", "sing"), 2.1
 
     def make(self, i, x, y):
         return Dancer(i, x, y)
@@ -148,28 +177,31 @@ class PajamaTeam(SquadTeam):
                         self.m["past"] = True
         return self.t > 2.3 or (wall and self.t > 1.5)
 
-    def step_ring(self, dt, crew, tgt, living, world):
-        self.groove(crew)
-        n = len(crew)
-        R = 104 if self.t < 0.7 else max(tgt.radius + 34, 104 - (self.t - 0.7) * 34)
-        self.m["R"] = R
+    def step_broom(self, dt, crew, tgt, living, world):
+        """Old hunter habits: everyone whips out a broom and spins on the spot."""
+        down = sum(not f.alive for f in self.fighters)
+        hit = self.m.setdefault("hit", set())
+        spinning = self.t > 0.3
+        if spinning and not self.m.get("go"):
+            self.m["go"] = True
+            SFX_SPIN.play()
         for i, f in enumerate(crew):
-            a = self.t * 3.6 + i * math.tau / n
-            f.go(tgt.x + math.cos(a) * R, tgt.y + math.sin(a) * R, 520, dt)
-        b = self.beat()
-        if b >= 2:
-            last = b >= 5
-            SFX_BOUNCE.play()
-            world["effects"].append(Shock(tgt.x, tgt.y, R + (40 if last else 0), COLS[b % 4], 0.3))
+            f.broom = i * 1.57 + (self.t * 3 if not spinning else 0.9 + (self.t - 0.3) * 17)
+            f.broom_out = spinning
+            if not spinning:
+                continue
             for e in living:
-                if math.hypot(e.x - tgt.x, e.y - tgt.y) < R:
-                    f = crew[b % n]
-                    e.receive_damage((12.0 if last else 7.0) * f.dmg_mult, f, world)
-                    if last:
-                        k = random.uniform(0, math.tau)
-                        e.apply_knockback(math.cos(k) * 850, math.sin(k) * 850, f, wall_damage=True)
-            return last
-        return False
+                if (f, e) not in hit and not e.in_air and math.hypot(e.x - f.x, e.y - f.y) < BROOM + e.radius:
+                    hit.add((f, e))
+                    e.receive_damage(20.0 + 10.0 * down, f, world)      # flat: no other bonus on top
+                    a = math.atan2(e.y - f.y, e.x - f.x)
+                    e.apply_knockback(math.cos(a) * 420, math.sin(a) * 420, f)
+        return self.t > 1.15
+
+    def stop(self):
+        super().stop()
+        for f in self.fighters:
+            f.broom = None
 
     def step_sing(self, dt, crew, tgt, living, world):
         self.groove(crew)

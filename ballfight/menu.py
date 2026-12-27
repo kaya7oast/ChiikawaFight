@@ -1,7 +1,9 @@
 """
 Character select screen.
-Tap a slot (it glows), then tap a fighter to put them in it. 1v1 or 2v2. Then FIGHT!
+Tap a slot (it glows), then tap a fighter to put them in it. Then FIGHT!
+Settings, stats and the journal live behind the gear (pages.py).
 """
+import math
 import random
 
 import pygame
@@ -10,28 +12,33 @@ from .config import WIDTH, WHITE, DARK_SLATE, DEKATSUYO_GOLD
 from .fonts import get_font, fit_font
 from .drawing import draw_ball_avatar, draw_outlined_text
 from . import registry
-from .audio import SFX_CLICK, SETTINGS, toggle_mute
-from .stages import STAGES
+from .audio import SFX_CLICK
+from .combos import combo_for
+from .pages import Pages
 
 INK = (78, 66, 92)
 SIDE_COL = {"LEFT": (255, 150, 180), "RIGHT": (120, 165, 230)}
+MODES = (("1v1", (255, 160, 185)), ("2v2", (140, 180, 235)), ("FFA", (166, 212, 140)), ("RAID", (236, 110, 110)), ("CUP", (250, 205, 90)))
 
 
 class SelectMenu:
     def __init__(self):
         keys = registry.roster_keys()
-        self.kind = "1v1"   # 1v1 / 2v2 / RAID (3 vs 1 giant boss) / CUP (8-fighter knockout)
+        self.kind = "1v1"   # 1v1 / 2v2 / FFA (4-6, everyone for themselves) / RAID (3 vs 1 giant boss) / CUP (8-fighter knockout)
         pick = random.sample(keys, 6) if len(keys) >= 6 else (keys * 6)[:6]
         self.slots = {"LEFT": pick[:3], "RIGHT": pick[3:]}
-        self.stage = "CLASSIC"    # plain arena; tap STAGE for the themed ones
-        self.events_on = True     # random mid-match events
+        self.slots["FFA"] = random.sample(keys, 6)
+        self.ffa_n = 4
+        self.page = "MAIN"        # MAIN / SETTINGS / STATS / JOURNAL / ENTRY
+        self.pages = Pages(self)
         self.active = ("LEFT", 0)
         self.hits = []      # (rect, action) built each draw
         self.flash = {}     # action -> timer
-        self.intro_on = False  # play the character cut-in + demo before each match
 
     # ---------- what the game reads ----------
     def count(self, side):
+        if self.kind == "FFA" or side == "FFA":
+            return self.ffa_n if self.kind == side else 0
         return {"1v1": 1, "2v2": 2, "RAID": 3 if side == "LEFT" else 1, "CUP": 1}[self.kind]
 
     def picks(self, side):
@@ -40,7 +47,7 @@ class SelectMenu:
     def randomize(self):
         keys = registry.roster_keys()
         for side in self.slots:
-            self.slots[side] = random.sample(keys, 3)
+            self.slots[side] = random.sample(keys, 6 if side == "FFA" else 3)
 
     def cycle(self, side):
         """Keyboard 1 / 2: step the first fighter of a side through the roster."""
@@ -50,6 +57,8 @@ class SelectMenu:
 
     # ---------- input ----------
     def _slot_order(self):
+        if self.kind == "FFA":
+            return [("FFA", i) for i in range(self.ffa_n)]
         order = []
         for i in range(3):
             order += [(s, i) for s in ("LEFT", "RIGHT") if i < self.count(s) and not (self.kind == "CUP" and s == "RIGHT")]
@@ -66,7 +75,13 @@ class SelectMenu:
             if kind == "MODE":
                 self.kind = action[1]
                 if self.active not in self._slot_order():
-                    self.active = ("LEFT", 0)
+                    self.active = self._slot_order()[0]
+            elif kind == "BACK":
+                self.pages.back()
+            elif kind == "COUNT":
+                self.ffa_n = max(4, min(6, self.ffa_n + action[1]))
+                if self.active not in self._slot_order():
+                    self.active = ("FFA", 0)
             elif kind == "SLOT":
                 self.active = (action[1], action[2])
             elif kind == "PICK":
@@ -76,17 +91,10 @@ class SelectMenu:
                 self.active = order[(order.index(self.active) + 1) % len(order)]
             elif kind == "RANDOM":
                 self.randomize()
-            elif kind == "STAGE":
-                opts = list(STAGES) + ["RANDOM"]
-                self.stage = opts[(opts.index(self.stage) + 1) % len(opts)]
-            elif kind == "EVENTS":
-                self.events_on = not self.events_on
-            elif kind == "MUTE":
-                toggle_mute()
-            elif kind == "INTRO":
-                self.intro_on = not self.intro_on
             elif kind == "FIGHT":
                 return "FIGHT"
+            else:
+                self.pages.act(action)
             return None
         return None
 
@@ -105,20 +113,10 @@ class SelectMenu:
             surf.blit(t, t.get_rect(center=(r.centerx, r.centery + 14)))
         self.hits.append((rect, action))
 
-    def _tile(self, surf, rect, small, big, col, action):
-        down = str(action) in self.flash
-        r = rect.move(0, 3 if down else 0)
-        pygame.draw.rect(surf, (90, 76, 104), rect.move(0, 4), border_radius=14)
-        pygame.draw.rect(surf, col, r, border_radius=14)
-        pygame.draw.rect(surf, INK, r, 3, border_radius=14)
-        t = get_font(11).render(small, True, INK)
-        surf.blit(t, t.get_rect(center=(r.centerx, r.y + 14)))
-        draw_outlined_text(surf, fit_font(big, r.width - 20, 18, 10), big, WHITE, INK, (r.centerx, r.y + 34), 2)
-        self.hits.append((rect, action))
-
-    def _portraits(self, surf, key, cx, cy, r):
+    def _portraits(self, surf, key, cx, cy, r, width=999):
         ps = registry.ROSTER[key]["portraits"]
-        if len(ps) >= 4:                      # squads: a little row of four
+        if len(ps) >= 4:                      # squads: a little row of four, kept inside its card
+            r = min(r, int(width / 4.1))
             for i, p in enumerate(ps[:4]):
                 draw_ball_avatar(surf, p, cx + int((i - 1.5) * r * 0.86), cy + (4 if i in (0, 3) else -4), int(r * 0.62))
             return
@@ -136,29 +134,23 @@ class SelectMenu:
             if self.flash[k] <= 0:
                 del self.flash[k]
 
-        draw_outlined_text(surf, get_font(28), "CHOOSE YOUR FIGHTERS", (255, 150, 180), INK, (WIDTH // 2, 38), 2)
+        if self.page != "MAIN":
+            self.pages.draw(surf, dt)
+            return
+        draw_outlined_text(surf, get_font(27), "CHOOSE YOUR FIGHTERS", (255, 150, 180), INK, (WIDTH // 2 - 22, 36), 2)
+        self._gear(surf, pygame.Rect(WIDTH - 62, 12, 48, 46))
 
         # mode buttons
-        for i, (m, col) in enumerate((("1v1", (255, 160, 185)), ("2v2", (140, 180, 235)), ("RAID", (236, 110, 110)), ("CUP", (250, 205, 90)))):
-            rect = pygame.Rect(12 + i * 97, 66, 90, 40)
+        for i, (m, col) in enumerate(MODES):
+            rect = pygame.Rect(13 + i * 104, 68, 98, 42)
             on = self.kind == m
             self._button(surf, rect, m, col if on else (226, 220, 232), ("MODE", m), selected=on)
 
-        # intro demo toggle (top-right pill)
-        tr = pygame.Rect(WIDTH - 124, 70, 112, 32)
-        on = self.intro_on
-        pygame.draw.rect(surf, (250, 205, 90) if on else (225, 218, 232), tr, border_radius=16)
-        pygame.draw.rect(surf, INK, tr, 2, border_radius=16)
-        knob_x = tr.right - 16 if on else tr.x + 16
-        pygame.draw.circle(surf, WHITE, (knob_x, tr.centery), 11)
-        pygame.draw.circle(surf, INK, (knob_x, tr.centery), 11, 2)
-        lbl = get_font(12).render("INTRO ON" if on else "INTRO OFF", True, INK)
-        surf.blit(lbl, lbl.get_rect(center=(tr.centerx + (-10 if on else 10), tr.centery)))
-        self.hits.append((tr, ("INTRO",)))
-
         # slots
-        top = 122
-        for side, x0 in (("LEFT", 20), ("RIGHT", WIDTH // 2 + 20)):
+        top = 126
+        if self.kind == "FFA":
+            self._ffa_slots(surf, top)
+        for side, x0 in (("LEFT", 20), ("RIGHT", WIDTH // 2 + 20)) if self.kind != "FFA" else ():
             panel = pygame.Rect(x0, top, WIDTH // 2 - 40, 132)
             boss, cup = self.kind == "RAID" and side == "RIGHT", self.kind == "CUP" and side == "RIGHT"
             pygame.draw.rect(surf, (255, 236, 236) if boss else (255, 255, 255), panel, border_radius=16)
@@ -180,52 +172,98 @@ class SelectMenu:
                 active = self.active == (side, i)
                 pygame.draw.rect(surf, (255, 246, 210) if active else (248, 244, 250), rect, border_radius=12)
                 pygame.draw.rect(surf, DEKATSUYO_GOLD if active else (225, 215, 232), rect, 4 if active else 2, border_radius=12)
-                self._portraits(surf, key, rect.centerx, rect.y + 36, {1: 34 if boss else 27, 2: 22, 3: 17}[cnt])
+                self._portraits(surf, key, rect.centerx, rect.y + 36, {1: 34 if boss else 27, 2: 22, 3: 17}[cnt], w)
                 name = registry.ROSTER[key]["name"]
                 f = fit_font(name, rect.width - 8, 15, 7)
                 t = f.render(name, True, INK)
                 surf.blit(t, t.get_rect(center=(rect.centerx, rect.bottom - 14)))
                 self.hits.append((rect, ("SLOT", side, i)))
-        pygame.draw.circle(surf, DARK_SLATE, (WIDTH // 2, top + 66), 20)
-        pygame.draw.circle(surf, DEKATSUYO_GOLD, (WIDTH // 2, top + 66), 20, 3)
-        draw_outlined_text(surf, get_font(15), "VS", WHITE, DARK_SLATE, (WIDTH // 2, top + 66), 1)
-        hint = {"1v1": "tap a fighter to fill the glowing slot", "2v2": "two per side - tap a slot, then a fighter",
-                "RAID": "three little guys vs one GIANT boss", "CUP": "eight fighters, one trophy - pick your champion"}[self.kind]
-        draw_outlined_text(surf, get_font(13), hint, WHITE, INK, (WIDTH // 2, top + 148), 2)
+        if self.kind != "FFA":
+            pygame.draw.circle(surf, DARK_SLATE, (WIDTH // 2, top + 66), 20)
+            pygame.draw.circle(surf, DEKATSUYO_GOLD, (WIDTH // 2, top + 66), 20, 3)
+            draw_outlined_text(surf, get_font(15), "VS", WHITE, DARK_SLATE, (WIDTH // 2, top + 66), 1)
+        hint = {"1v1": "tap a fighter to fill the glowing slot", "2v2": "two per side. some pairs have a TEAM COMBO!",
+                "FFA": "everyone for themselves, last one standing wins",
+                "RAID": "three little guys vs one GIANT boss", "CUP": "eight fighters, one trophy. pick your champion"}[self.kind]
+        combos = [(sd, combo_for(*self.picks(sd))) for sd in ("LEFT", "RIGHT")] if self.kind == "2v2" else []
+        if any(c for _, c in combos):
+            for (sd, c), x in zip(combos, (132, WIDTH - 132)):
+                if c:
+                    r = pygame.Rect(0, 0, 226, 26)
+                    r.center = (x, top + 150)
+                    pygame.draw.rect(surf, DEKATSUYO_GOLD, r, border_radius=13)
+                    pygame.draw.rect(surf, INK, r, 2, border_radius=13)
+                    txt = "COMBO: " + c.title
+                    t = fit_font(txt, 206, 14, 9).render(txt, True, INK)
+                    surf.blit(t, t.get_rect(center=r.center))
+        else:
+            draw_outlined_text(surf, get_font(14), hint, WHITE, INK, (WIDTH // 2, top + 150), 2)
 
         # roster grid
         keys = registry.roster_keys()
-        cols, cw, ch, gx, gy = 4, 122, 100, 8, 9
+        cols, cw, ch, gx, gy = 4, 122, 126, 8, 11
         x_start = (WIDTH - (cols * cw + (cols - 1) * gx)) // 2
-        y_start = top + 166
+        y_start = top + 174
         for n, key in enumerate(keys):
             r, c = divmod(n, cols)
             rect = pygame.Rect(x_start + c * (cw + gx), y_start + r * (ch + gy), cw, ch)
-            chosen = key in self.picks("LEFT") or (self.kind != "CUP" and key in self.picks("RIGHT"))
+            chosen = key in self.picks("LEFT") + self.picks("FFA") or (self.kind != "CUP" and key in self.picks("RIGHT"))
             down = str(("PICK", key)) in self.flash
             rr = rect.move(0, 3 if down else 0)
-            pygame.draw.rect(surf, (60, 40, 80, 40) if False else (215, 205, 225), rect.move(0, 4), border_radius=14)
+            pygame.draw.rect(surf, (215, 205, 225), rect.move(0, 4), border_radius=14)
             pygame.draw.rect(surf, (255, 255, 255), rr, border_radius=14)
             col = registry.ROSTER[key]["bar_colors"][0]
             pygame.draw.rect(surf, col, rr, 4 if chosen else 2, border_radius=14)
-            self._portraits(surf, key, rr.centerx, rr.y + 41, 27)
+            self._portraits(surf, key, rr.centerx, rr.y + 52, 34, cw)
             name = registry.ROSTER[key]["name"]
-            f = fit_font(name, cw - 10, 14, 8)
+            f = fit_font(name, cw - 10, 15, 8)
             t = f.render(name, True, INK)
             surf.blit(t, t.get_rect(center=(rr.centerx, rr.bottom - 15)))
             self.hits.append((rect, ("PICK", key)))
 
-        # stage / events / sound tiles under the grid
-        yy = y_start + (len(keys) + cols - 1) // cols * (ch + gy) + 4
-        x2 = x_start
-        self._tile(surf, pygame.Rect(x2, yy, 165, 50), "STAGE", self.stage.title(), (150, 205, 150), ("STAGE",))
-        self._tile(surf, pygame.Rect(x2 + 173, yy, 165, 50), "RANDOM EVENTS", "ON" if self.events_on else "OFF",
-                   (250, 190, 110) if self.events_on else (206, 200, 214), ("EVENTS",))
-        self._tile(surf, pygame.Rect(x2 + 346, yy, 166, 50), "SOUND", "OFF" if SETTINGS["mute"] else "ON",
-                   (206, 200, 214) if SETTINGS["mute"] else (170, 180, 236), ("MUTE",))
-
         # bottom buttons
-        rows = (len(keys) + cols - 1) // cols
-        by = max(yy + 66, 846)
+        by = y_start + (len(keys) + cols - 1) // cols * (ch + gy) + 14
         self._button(surf, pygame.Rect(20, by, 170, 64), "RANDOM", (190, 170, 240), ("RANDOM",), "surprise me")
         self._button(surf, pygame.Rect(206, by, WIDTH - 226, 64), "FIGHT!", (250, 205, 90), ("FIGHT",), "start the match")
+
+    def _gear(self, surf, r):
+        down = str(("PAGE", "SETTINGS")) in self.flash
+        q = r.move(0, 3 if down else 0)
+        if not down:
+            pygame.draw.rect(surf, (90, 76, 104), r.move(0, 4), border_radius=14)
+        pygame.draw.rect(surf, (244, 238, 248), q, border_radius=14)
+        pygame.draw.rect(surf, INK, q, 3, border_radius=14)
+        cx, cy = q.center
+        for i in range(8):
+            a = i * math.tau / 8
+            pygame.draw.line(surf, INK, (cx, cy), (cx + math.cos(a) * 15, cy + math.sin(a) * 15), 7)
+        pygame.draw.circle(surf, INK, (cx, cy), 11)
+        pygame.draw.circle(surf, (244, 238, 248), (cx, cy), 5)
+        self.hits.append((r, ("PAGE", "SETTINGS")))
+
+    def _ffa_slots(self, surf, top):
+        panel = pygame.Rect(20, top, WIDTH - 40, 132)
+        pygame.draw.rect(surf, WHITE, panel, border_radius=16)
+        pygame.draw.rect(surf, (146, 196, 120), panel, 3, border_radius=16)
+        surf.blit(get_font(13).render(f"{self.ffa_n} FIGHTERS", True, (110, 166, 84)), (panel.x + 12, panel.y + 6))
+        for lab, d, x in (("-", -1, panel.right - 82), ("+", 1, panel.right - 42)):
+            b = pygame.Rect(x, panel.y + 4, 34, 22)
+            on = 4 <= self.ffa_n + d <= 6
+            pygame.draw.rect(surf, (166, 212, 140) if on else (226, 220, 232), b, border_radius=11)
+            pygame.draw.rect(surf, INK, b, 2, border_radius=11)
+            t = get_font(16).render(lab, True, INK)
+            surf.blit(t, t.get_rect(center=b.center))
+            self.hits.append((b.inflate(6, 8), ("COUNT", d)))
+        n = self.ffa_n
+        w = (panel.width - 16 - 6 * (n - 1)) // n
+        for i in range(n):
+            key = self.slots["FFA"][i]
+            rect = pygame.Rect(panel.x + 8 + i * (w + 6), panel.y + 30, w, panel.height - 38)
+            active = self.active == ("FFA", i)
+            pygame.draw.rect(surf, (255, 246, 210) if active else (248, 244, 250), rect, border_radius=12)
+            pygame.draw.rect(surf, DEKATSUYO_GOLD if active else (225, 215, 232), rect, 4 if active else 2, border_radius=12)
+            self._portraits(surf, key, rect.centerx, rect.y + 36, {4: 27, 5: 24, 6: 20}[n], w)
+            name = registry.ROSTER[key]["name"]
+            t = fit_font(name, rect.width - 8, 14, 7).render(name, True, INK)
+            surf.blit(t, t.get_rect(center=(rect.centerx, rect.bottom - 14)))
+            self.hits.append((rect, ("SLOT", "FFA", i)))

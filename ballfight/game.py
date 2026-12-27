@@ -6,20 +6,22 @@ import pygame
 
 from .config import WIDTH, HEIGHT, FPS, WHITE, ARENA_RECT
 from .assets import init_assets
-from .audio import SFX_WARN, SFX_CHARGE, SFX_CHEER, SFX_CLICK, play_music, toggle_mute
+from .audio import SETTINGS, SFX_WARN, SFX_CHARGE, SFX_CHEER, SFX_CLICK, play_music, toggle_mute
 from .cup import Cup
-from .juice import init_fx, BigText, Confetti, say
+from .juice import init_fx, BigText, Confetti
+from . import store
+from .store import SET
 from .stages import STAGES, THEMED, Weather, load_stage, stage_objects
 from .supers import draw_cutin, step_cutin
 from .fonts import get_font
 from .drawing import draw_outlined_text
 from .voices import init_voices
-from .teams import build_side
+from .teams import build_ffa, build_side, sub_teams
 from .menu import SelectMenu
-from .demo import IntroDemo
 from . import fighters  # noqa: F401  (registers all characters)
 from .sim import new_world, step_battle, step_fx, draw_battle
-from .ui import draw_team_ui, draw_vs_badge, draw_winner, draw_footer, BUTTONS, VS_RECT, card_rect
+from .ui import (BUTTONS, FFA_PILL, VS_RECT, card_rect, draw_ffa_ui, draw_ffa_winner, draw_footer, draw_team_ui,
+                 draw_vs_badge, draw_winner)
 
 
 READY_TIME, GO_TIME = 1.1, 0.7  # "READY?" freezes the fight, "GO!" shows as it starts
@@ -51,26 +53,38 @@ def draw_ready_go(surf, timer):
 
 
 class Match:
-    """Everything belonging to one fight."""
-    def __init__(self, left, right, stage, boss=False, title=None, events=True):
-        self.left, self.right = build_side(left, "LEFT"), build_side(right, "RIGHT", boss=boss)
+    """Everything belonging to one fight. sides = lists of roster keys: two lists, or 4-6 single ones for FFA."""
+    def __init__(self, sides, stage, mode="1v1", events=True):
+        self.mode = mode
+        if mode == "FFA":
+            self.sides = build_ffa([s[0] for s in sides])
+        else:
+            self.sides = [build_side(sides[0], "LEFT"), build_side(sides[1], "RIGHT", boss=mode == "RAID")]
         self.stage = stage
         self.bg, self.arena, self.arena_pos = load_stage(stage)
         self.world = new_world(stage=stage_objects(stage), events=events)
+        self.world["mode"] = mode
+        self.world["charge"] = 0.6 if mode == "FFA" else 1.0     # more fighters = more hits, so bars fill slower each
         self.weather = Weather(stage)
-        self.boss = boss
-        self.winner = self.loser = self.side = None
+        self.winner = None
+        self.out = []            # sides in the order they were knocked out
         self.anim = 0.0
         self.ready = READY_TIME + GO_TIME
         self.cheered = False
-        say(self.world, title or f"{self.left.info['name']} vs {self.right.info['name']}!")
-        if STAGES[stage]["note"]:
-            say(self.world, f"{stage.title()} stage: watch out for {STAGES[stage]['note']}!", (190, 226, 255))
-        play_music("boss" if boss else "battle")
+        play_music("boss" if mode == "RAID" else "battle")
 
     @property
     def fighters(self):
-        return self.left.fighters + self.right.fighters
+        return [f for s in self.sides for f in s.fighters]
+
+    @property
+    def order(self):
+        """Best to worst (free-for-all results)."""
+        return [self.winner] + [s for s in reversed(self.out) if s is not self.winner]
+
+    def record(self):
+        won = [t.info["key"] for t in sub_teams(self.winner)]
+        store.record(self.mode, won, [t.info["key"] for s in self.sides for t in sub_teams(s)])
 
     def step(self, dt):
         """Advance the battle by dt seconds of real time."""
@@ -83,19 +97,23 @@ class Match:
                 SFX_CHARGE.play()
         bdt = cam.tick(dt)
         if w["cutin"]:
-            foes = self.right.fighters if w["cutin"]["s"].owner in self.left.fighters else self.left.fighters
-            step_cutin(w, dt, foes)
+            me = w["cutin"]["s"].owner.side_key
+            step_cutin(w, dt, [f for f in self.fighters if f.side_key != me])
             return
         if self.winner is None and self.ready <= GO_TIME and bdt > 0:
-            step_battle(self.left, self.right, w, bdt)
-            lose_r = not any(f.alive and f.core for f in self.right.fighters)
-            lose_l = not any(f.alive and f.core for f in self.left.fighters)
-            if lose_r or lose_l:
-                self.winner, self.loser, self.side = (self.left, self.right, "LEFT") if lose_r else (self.right, self.left, "RIGHT")
+            step_battle(self.sides, w, bdt)
+            fallen = [s for s in self.sides if s not in self.out and not any(f.alive and f.core for f in s.fighters)]
+            fallen.sort(key=lambda s: sum(t.stats["dealt"] for t in sub_teams(s)))    # same-moment KO: more damage ranks higher
+            for s in fallen:
+                self.out.append(s)
+                for f in s.fighters:
+                    f.hp = 0.0                   # helpers leave with their boss
+            left = [s for s in self.sides if s not in self.out]
+            if len(left) <= 1:
+                self.winner = left[0] if left else self.out[-1]
                 cam.hitstop(0.25)
                 cam.slowmo(1.0, 0.25)
                 w["effects_top"].append(BigText("K.O.!!", (255, 96, 104), ARENA_RECT.centery, 104, 1.25))
-                say(w, f"{self.winner.info['name']} WINS!!", (255, 220, 110))
                 play_music("victory", loop=False)
         elif self.winner:
             self.anim += dt
@@ -112,28 +130,32 @@ class Match:
             if c.life <= 0 and self.anim < 7:
                 c.__init__()
 
-    def draw(self, frame, dt, speed, pressed, label="WINS!", hint=None, labels=None):
+    def draw(self, frame, dt, speed, pressed, label="WINS!", labels=None):
         w = self.world
         frame.blit(self.bg, (0, 0))
-        draw_team_ui(frame, self.left, "LEFT", dt)
-        draw_team_ui(frame, self.right, "RIGHT", dt)
-        draw_vs_badge(frame, w["time"], speed)
-        draw_battle(frame, self.left, self.right, w, w["time"], self.arena, self.arena_pos)
+        if self.mode == "FFA":
+            draw_ffa_ui(frame, self.sides, w["time"], speed, dt)
+        else:
+            draw_team_ui(frame, self.sides[0], "LEFT", dt)
+            draw_team_ui(frame, self.sides[1], "RIGHT", dt)
+            draw_vs_badge(frame, w["time"], speed)
+        draw_battle(frame, self.sides, w, w["time"], self.arena, self.arena_pos)
         self.weather.draw(frame)
         if self.ready > 0:
             draw_ready_go(frame, self.ready)
         for c in w.get("confetti", ()):
             c.draw(frame)
         if self.winner:
-            draw_winner(frame, self.left, self.right, self.side, self.anim, label)
-        if hint is None and not self.winner:
-            hint = "tap VS to speed up"
-        draw_footer(frame, pressed, w["log"], hint, labels)
+            if self.mode == "FFA":
+                draw_ffa_winner(frame, self.order, self.anim)
+            else:
+                draw_winner(frame, *self.sides, "LEFT" if self.winner is self.sides[0] else "RIGHT", self.anim, label)
+        draw_footer(frame, pressed, labels)
         if w["cutin"]:
             draw_cutin(frame, w)
 
     def present(self, screen, frame):
-        k = self.world["shake"]
+        k = self.world["shake"] if SET["shake"] else 0.0
         ox = int(random.uniform(-k, k)) if k > 0.5 else 0
         oy = int(random.uniform(-k, k)) if k > 0.5 else 0
         self.world["cam"].present(screen, frame, ox, oy)
@@ -147,26 +169,29 @@ async def main():
     init_voices()
     init_fx()
     frame = pygame.Surface((WIDTH, HEIGHT))
+    store.load()
+    SETTINGS["mute"] = not SET["sound"]
     menu = SelectMenu()
-    screen_mode = "MENU"  # MENU, INTRO (character demos), BRACKET (cup) or FIGHT
-    intro = cup = match = None
+    screen_mode = "MENU"  # MENU, BRACKET (cup) or FIGHT
+    cup = match = None
     menu_stage = random.choice(THEMED)
     menu_weather = Weather(menu_stage)
     speed, pressed = 1, {}
     play_music("menu")
 
     def pick_stage():
-        return random.choice(THEMED) if menu.stage == "RANDOM" else menu.stage
+        return random.choice(THEMED) if SET["stage"] == "RANDOM" else SET["stage"] if SET["stage"] in STAGES else "CLASSIC"
 
     def new_match():
         if cup:
             a, b = cup.match()
             final = cup.round == 2
-            m = Match([a], [b], pick_stage(), title="THE GRAND FINAL!" if final else None, events=menu.events_on)
+            m = Match([[a], [b]], pick_stage(), "CUP", SET["events"])
             if final:
                 play_music("boss")
             return m
-        return Match(menu.picks("LEFT"), menu.picks("RIGHT"), pick_stage(), boss=menu.kind == "RAID", events=menu.events_on)
+        sides = [[k] for k in menu.picks("FFA")] if menu.kind == "FFA" else [menu.picks("LEFT"), menu.picks("RIGHT")]
+        return Match(sides, pick_stage(), menu.kind, SET["events"])
 
     while True:
         dt = min(clock.tick(FPS) / 1000.0, 0.05)
@@ -177,19 +202,20 @@ async def main():
                 return
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
+                    if screen_mode == "MENU" and menu.page != "MAIN":
+                        menu.pages.back()
+                        continue
                     pygame.quit()
                     return
                 if event.key == pygame.K_n:
                     toggle_mute()
-                elif screen_mode == "INTRO":
-                    intro.click("SKIP_ALL" if event.key == pygame.K_s else "NEXT")
                 elif screen_mode == "BRACKET":
                     action = "BRACKET_GO"
                 elif screen_mode == "MENU":
-                    if event.key in (pygame.K_SPACE, pygame.K_RETURN):
+                    if menu.page != "MAIN":
+                        pass
+                    elif event.key in (pygame.K_SPACE, pygame.K_RETURN):
                         action = "FIGHT"
-                    elif event.key == pygame.K_d:
-                        menu.intro_on = not menu.intro_on
                     elif event.key in (pygame.K_1, pygame.K_2):
                         menu.cycle("LEFT" if event.key == pygame.K_1 else "RIGHT")
                 else:
@@ -198,18 +224,7 @@ async def main():
                 click = event.pos   # touch screens send taps as left clicks
 
         # ---------------- SCREENS ----------------
-        if screen_mode == "INTRO":
-            if click:
-                intro.click(click)
-            bg, arena, pos = load_stage(match.stage)
-            frame.blit(bg, (0, 0))
-            intro.update(dt)
-            intro.draw(frame, arena, pos)
-            screen.blit(frame, (0, 0))
-            if intro.done:
-                screen_mode = "FIGHT"
-                SFX_WARN.play()
-        elif screen_mode in ("MENU", "BRACKET"):
+        if screen_mode in ("MENU", "BRACKET"):
             play_music("menu")
             menu_weather.update(dt)
             frame.blit(load_stage(menu_stage)[0], (0, 0))
@@ -222,12 +237,8 @@ async def main():
                     if menu.kind == "CUP":
                         cup, screen_mode = Cup(menu.picks("LEFT")[0]), "BRACKET"
                     else:
-                        match = new_match()
-                        if menu.intro_on:
-                            intro, screen_mode = IntroDemo(menu.picks("LEFT"), menu.picks("RIGHT")), "INTRO"
-                        else:
-                            screen_mode = "FIGHT"
-                            SFX_WARN.play()
+                        match, screen_mode = new_match(), "FIGHT"
+                        SFX_WARN.play()
             else:
                 cup.draw(frame, dt)
                 if click or action == "BRACKET_GO":
@@ -241,9 +252,10 @@ async def main():
         else:
             if click:
                 action = next((n for n, r in BUTTONS.items() if r.collidepoint(click)), None)
-                if VS_RECT.collidepoint(click):
+                ffa = match.mode == "FFA"
+                if (FFA_PILL.inflate(40, 30) if ffa else VS_RECT).collidepoint(click):
                     action = "SPEED"
-                elif card_rect("LEFT").collidepoint(click) or card_rect("RIGHT").collidepoint(click):
+                elif not ffa and (card_rect("LEFT").collidepoint(click) or card_rect("RIGHT").collidepoint(click)):
                     action = "MENU"
                 elif ARENA_RECT.collidepoint(click):
                     if match.winner:
@@ -270,11 +282,13 @@ async def main():
             had = match.winner
             for _ in range(1 if match.winner or match.world["cutin"] else speed):
                 match.step(dt)
-            if match.winner and not had and cup:
-                cup.report(match.winner.info["key"])
+            if match.winner and not had:
+                match.record()
+                if cup:
+                    cup.report(match.winner.info["key"])
             match.tick_deco(dt)
             labels = {"RANDOM": ("NEXT", "to the bracket", (140, 180, 235))} if cup else None
-            match.draw(frame, dt, speed, pressed, "WINS THE CUP!" if cup and cup.over else "WINS!", None, labels)
+            match.draw(frame, dt, speed, pressed, "WINS THE CUP!" if cup and cup.over else "WINS!", labels)
             match.present(screen, frame)
         pygame.display.flip()
         await asyncio.sleep(0)  # lets the browser breathe (required for the web build)

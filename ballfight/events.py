@@ -7,7 +7,7 @@ import pygame
 from .config import ARENA_RECT, WHITE, WEED_GREEN, HP_GREEN
 from .audio import SFX_EVENT, SFX_COIN, SFX_HEAL, SFX_WEED, SFX_SUPER
 from .effects import FloatingPopup, Particle
-from .juice import BigText, METER_MAX, say, name_of, glow, Shock
+from .juice import BigText, METER_MAX, name_of, glow, Shock
 from .stages import FULL, star_poly
 from .scene import draw_shadow
 
@@ -67,7 +67,6 @@ class Pickup:
             f.boost *= 1.4
             f.clamp_to_walls()
             world["effects"].append(Shock(f.x, f.y, 120, (255, 130, 140)))
-            say(world, f"{name_of(f)} got HUGE!", (255, 150, 150))
         world["popups"].append(FloatingPopup(f.x, f.y - 40, pop, col, WHITE, 19, 0.9))
         for _ in range(6):
             world["particles"].append(Particle(self.x, self.y, col, 130))
@@ -143,7 +142,6 @@ def start_event(world, name=None):
     ev = world["event"] = {"name": name, "t": 9.0, "col": col}
     world["effects_top"].append(BigText(name, col, FULL.top + 120, 50, 1.7, sub))
     SFX_EVENT.play()
-    say(world, name + " " + sub, col)
     P = world["pickups"]
     if name == "WEEDING TIME!":
         ev["score"] = {}
@@ -180,7 +178,6 @@ def step_events(world, teams, fighters, dt):
             if ev.get("score"):
                 best = max(ev["score"], key=ev["score"].get)
                 best.meter = METER_MAX
-                say(world, f"{best.info['name']} wins the weeding! SUPER READY!", (150, 224, 120))
             world["event"] = None
             world["next_event"] = EVENT_GAP
     elif world["events_on"]:

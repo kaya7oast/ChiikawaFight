@@ -16,7 +16,7 @@ from ..config import *
 from ..audio import *
 from ..effects import *
 from ..drawing import *
-from ..juice import METER_MAX, Shock
+from ..juice import Shock, steal
 from ..registry import register_sprite, register_roster
 from .squad import SquadMember, SquadTeam
 
@@ -115,12 +115,7 @@ class GoblinTeam(SquadTeam):
             if math.hypot(tgt.x - f.x, tgt.y - f.y) < f.radius + tgt.radius + 6 and not tgt.in_air:
                 self.m["done"].add(f)
                 if tgt.receive_damage(9.0 * f.dmg_mult, f, world):
-                    take = min(9.0, tgt.team_ref.meter) if tgt.team_ref else 0.0
-                    if take:
-                        tgt.team_ref.meter -= take
-                    self.meter = min(METER_MAX, getattr(self, "meter", 0.0) + take)
-                    SFX_COIN.play()
-                    world["popups"].append(FloatingPopup(f.x, f.y - 46, "STOLEN!", (240, 176, 50), WHITE, 17, 0.8))
+                    steal(world, tgt, self, 9.0)
                 f.dash = 1.4
                 a = math.atan2(f.y - tgt.y, f.x - tgt.x) + random.uniform(-0.7, 0.7)
                 f.vx, f.vy = math.cos(a) * f.base_speed, math.sin(a) * f.base_speed

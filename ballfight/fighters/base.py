@@ -160,8 +160,14 @@ class BaseFighter:
         world["shake"] = max(world.get("shake", 0.0), min(9.0, actual * 0.22))
         num_val = max(1, int(round(actual)))
         col = attacker.color if attacker else HP_GREEN
-        world["popups"].append(FloatingPopup(self.x, self.y - 28, f"-{num_val}", col, WHITE, min(44, 20 + num_val // 2)))
-        for _ in range(min(12, 4 + num_val // 3)):
+        pop = getattr(self, "_dmg_pop", None)
+        if pop is not None and pop.life > 0.32 and pop in world["popups"]:
+            pop.add(num_val, self.x, self.y - 28)          # quick hits add up in one number
+        elif juice.SET["numbers"]:
+            pop = self._dmg_pop = FloatingPopup(self.x, self.y - 28, f"-{num_val}", col, WHITE, min(40, 20 + num_val // 2))
+            pop.total = num_val
+            world["popups"].append(pop)
+        for _ in range(0 if juice.SET["calm"] else min(8, 2 + num_val // 4)):
             world["particles"].append(Particle(self.x, self.y, col, 180))
         return True
 

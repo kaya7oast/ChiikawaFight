@@ -11,6 +11,7 @@ import pygame
 
 from .config import ASSET_DIR, ARENA_RECT, WIDTH, HEIGHT, WHITE
 from .fonts import get_font, fit_font
+from .store import SET
 
 METER_MAX = 100.0
 RAINBOW = [(255, 120, 150), (255, 180, 90), (255, 225, 110), (140, 220, 140), (120, 190, 255), (190, 150, 250)]
@@ -336,21 +337,54 @@ class Camera:
         screen.blit(frame, (ox, oy))
 
 
-# ---------------------------------------------------------------- commentary
-def say(world, text, color=(255, 236, 160)):
-    log = world.setdefault("log", [])
-    log.append([text, color, 0.0])
-    del log[:-2]
-
-
-BIG_LINES = ["{a} is NOT holding back!", "OUCH! {v} felt that one!", "{a} went for the soul!", "Somebody check on {v}!",
-             "{v} will remember that.", "Where did {a} learn that?!", "{a}: zero hesitation.", "{v} needs a nap after that."]
-KO_LINES = ["{v} has left the chat.", "{v} goes flying!!", "And {v} is OUT!", "{v} is going home early.", "Rest well, {v}."]
-
-
 def name_of(f):
     from . import registry
     return registry.SPRITES.get(f.type, {}).get("name", f.type.title())
+
+
+# ---------------------------------------------------------------- stealing SUPER
+class StealCoins:
+    """Coins fly out of the victim's SUPER bar and (if the thief keeps them) into the thief's bar."""
+    def __init__(self, src, dst, n):
+        self.src, self.dst, self.n = src, dst, n
+        self.t, self.dur = 0.0, 0.75
+        self.life = 1.0
+
+    def update(self, dt):
+        self.t += dt
+        self.life = self.dur + 0.08 * self.n - self.t
+
+    def draw(self, surf):
+        for i in range(self.n):
+            u = (self.t - i * 0.08) / self.dur
+            if 0 < u < 1:
+                k = u * u * (3 - 2 * u)
+                x = self.src[0] + (self.dst[0] - self.src[0]) * k
+                y = self.src[1] + (self.dst[1] - self.src[1]) * k + math.sin(u * math.pi) * 34
+                w = max(2, int(7 * abs(math.cos(self.t * 9 + i))))
+                pygame.draw.ellipse(surf, (150, 96, 30), (x - w - 1, y - 8, w * 2 + 2, 16))
+                pygame.draw.ellipse(surf, (255, 212, 84), (x - w, y - 7, w * 2, 14))
+
+
+def steal(world, victim, thief_team, amount):
+    """Take up to `amount` SUPER from the victim's team. thief_team=None: it is just lost. Returns what was taken."""
+    vt = victim.team_ref
+    take = min(amount, vt.meter) if vt is not None else 0.0
+    if take < 0.5:
+        return 0.0            # nothing there: no fake "stolen" message
+    now = pygame.time.get_ticks()
+    old = getattr(vt, "lost", (0.0, -9999))
+    vt.lost = ((old[0] if now - old[1] < 600 else 0.0) + take, now)     # the bar shows this chunk in red
+    vt.meter -= take
+    if thief_team is not None:
+        thief_team.meter = min(METER_MAX, thief_team.meter + take)
+    a, b = getattr(vt, "bar_rect", None), getattr(thief_team, "bar_rect", None)
+    if a and thief_team is not None and b:
+        world["effects_top"].append(StealCoins((a.x + a.width * vt.meter / 100, a.centery), (b.x + b.width * thief_team.meter / 100, b.centery), 4))
+        if SET["numbers"]:
+            from .effects import FloatingPopup
+            world["popups"].append(FloatingPopup(victim.x, victim.y - 50, f"-{int(round(take))} SUPER", (226, 140, 40), WHITE, 17, 0.8))
+    return take
 
 
 # ---------------------------------------------------------------- hooks
@@ -358,10 +392,10 @@ def on_damage(victim, attacker, dmg, world):
     cam = world.get("cam")
     sheet = "white" if dmg < 9 else "yellow"
     now = world.get("time", 0.0)
-    if now - getattr(victim, "_spark_t", -9) > 0.05:
+    if now - getattr(victim, "_spark_t", -9) > (0.22 if SET["calm"] else 0.09):
         victim._spark_t = now
         world["effects_top"].append(HitSpark(victim.x + random.uniform(-10, 10), victim.y + random.uniform(-10, 10),
-                                             92 + min(170, dmg * 5.0), sheet))
+                                             (92 + min(150, dmg * 4.5)) * (0.7 if SET["calm"] else 1.0), sheet))
     victim.squash = 0.22
     if cam and not world.get("demo"):
         if dmg >= 30:
@@ -375,24 +409,26 @@ def on_damage(victim, attacker, dmg, world):
         st["best"] = max(st["best"], dmg)
         attacker.dealt = getattr(attacker, "dealt", 0.0) + dmg
         if not world.get("super"):
-            va.meter = min(METER_MAX, va.meter + dmg * 0.42)
+            va.meter = min(METER_MAX, va.meter + dmg * 0.42 * world.get("charge", 1.0))
         st["combo"] = st["combo"] + 1 if now - st["combo_t"] < 1.1 else 1
         st["combo_t"] = now
-        if st["combo"] >= 4 and st["combo"] % 2 == 0:
+        if st["combo"] in (10, 20, 30, 40) and SET["numbers"]:      # one combo call-out at a time
             from .effects import FloatingPopup
-            world["popups"].append(FloatingPopup(victim.x, victim.y - 62, f"{st['combo']} HITS!", (255, 150, 60), WHITE,
-                                                 min(34, 18 + st["combo"]), 0.8))
+            world["popups"] = [p for p in world["popups"] if not getattr(p, "combo", False)]
+            pop = FloatingPopup(victim.x, victim.y - 62, f"{st['combo']} HITS!", (255, 150, 60), WHITE, 22, 0.7)
+            pop.combo = True
+            world["popups"].append(pop)
         st["maxcombo"] = max(st["maxcombo"], st["combo"])
-        if dmg >= 24 and random.random() < 0.7:
-            say(world, random.choice(BIG_LINES).format(a=name_of(attacker), v=name_of(victim)), attacker.color)
     if vt is not None:
-        vt.meter = min(METER_MAX, vt.meter + dmg * 0.40)
+        vt.meter = min(METER_MAX, vt.meter + dmg * 0.40 * world.get("charge", 1.0))
     victim.last_hit_by = attacker
 
 
 def on_ko(f, world):
     from .audio import SFX_KO
     a = getattr(f, "last_hit_by", None)
+    if f.core and getattr(a, "team_ref", None) is not None and a.team_ref is not f.team_ref:
+        a.team_ref.stats["kos"] += 1
     ax, ay = (a.x, a.y) if a is not None else (f.x, f.y + 10)
     world["effects_top"].append(KOFly(f, ax, ay))
     world["effects_top"].append(HitSpark(f.x, f.y, 330, "yellow", 0.5))
@@ -405,5 +441,3 @@ def on_ko(f, world):
         cam.focus(f.x, f.y, 1.3, 0.55)
         cam.flash = 0.2
     world["shake"] = max(world["shake"], 14)
-    if f.core:
-        say(world, random.choice(KO_LINES).format(v=name_of(f)), (255, 140, 140))

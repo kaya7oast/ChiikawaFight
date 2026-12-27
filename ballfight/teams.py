@@ -31,7 +31,7 @@ def build_team(key, side):
     team = info["build"](side)
     team.info = info
     team.meter = 0.0           # SUPER meter, 0-100
-    team.stats = {"dealt": 0.0, "best": 0.0, "combo": 0, "combo_t": -9.0, "maxcombo": 0, "supers": 0}
+    team.stats = {"dealt": 0.0, "best": 0.0, "combo": 0, "combo_t": -9.0, "maxcombo": 0, "supers": 0, "combos": 0, "kos": 0}
     for f in team.fighters:
         f.team_ref = team
     return team
@@ -103,3 +103,22 @@ def build_side(keys, side, boss=False):
 
 def sub_teams(team):
     return team.subs if isinstance(team, CompositeTeam) else [team]
+
+
+def build_ffa(keys):
+    """Free-for-all: one side per fighter, spread around a ring."""
+    import math
+    sides = []
+    n = len(keys)
+    for i, k in enumerate(keys):
+        t = build_team(k, "LEFT")
+        a = -math.pi / 2 + i * math.tau / n
+        cx = ARENA_RECT.centerx + math.cos(a) * ARENA_RECT.width * 0.34
+        cy = ARENA_RECT.centery + math.sin(a) * ARENA_RECT.height * 0.36
+        mx = sum(f.x for f in t.fighters) / len(t.fighters)
+        my = sum(f.y for f in t.fighters) / len(t.fighters)
+        for f in t.fighters:
+            f.x, f.y = cx + (f.x - mx) * 0.7, cy + (f.y - my) * 0.5
+            f.clamp_to_walls()
+        sides.append(t)
+    return sides

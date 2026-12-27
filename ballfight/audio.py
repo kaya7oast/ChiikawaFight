@@ -82,7 +82,7 @@ SFX_CRAZY = make_sfx(420, 920, 0.20, "square", 0.16)
 
 # ---------------------------------------------------------------- recorded SFX + music (audio/ folder)
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "audio")
-SETTINGS = {"mute": False, "track": None}
+SETTINGS = {"mute": False, "track": None}   # mute is loaded from store.SET["sound"] at start
 
 
 class _Sfx:
@@ -157,6 +157,9 @@ def play_music(track, loop=True):
 
 def toggle_mute():
     SETTINGS["mute"] = not SETTINGS["mute"]
+    from . import store
+    store.SET["sound"] = not SETTINGS["mute"]
+    store.save()
     try:
         pygame.mixer.music.set_volume(0.0 if SETTINGS["mute"] else 0.42)
     except Exception:
