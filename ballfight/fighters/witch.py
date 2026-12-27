@@ -1,0 +1,253 @@
+"""
+The Witch (260 HP, 2.3s attack bar, 3-move cycle) - body-swap trickery
+- DOLL SWAP: throws a doll. If it hits (8 dmg) she and the victim trade places AND looks for 4s. While swapped,
+  45% of the damage aimed at her lands on the victim instead.
+- HEX: three slow homing orbs, 7 dmg each, and each one knocks the victim's attack bar back a bit.
+- MAD DASH: she sprints at the foe cackling: 12 dmg and a big shove. Two tries.
+Picture: witch.png
+"""
+import math
+import random
+
+import pygame
+
+from ..config import *
+from ..audio import *
+from ..effects import *
+from ..drawing import *
+from ..juice import Shock
+from ..teams import register_solo
+from .base import BaseFighter
+
+HEXG = (138, 160, 88)
+PURPLE = (164, 104, 206)
+SWAP_TIME = 4.0
+
+
+def draw_doll(surf, x, y, s=1.0, rot=0.0):
+    """Little sackcloth doll with button eyes."""
+    q = int(60 * s)
+    d = pygame.Surface((q, q), pygame.SRCALPHA)
+    c, r = q // 2, q // 5
+    cloth, ink = (214, 186, 146), (92, 66, 58)
+    for a, b in (((c, c), (c - r * 1.7, c + r * 0.3)), ((c, c), (c + r * 1.7, c + r * 0.3)), ((c, c + r), (c - r * 0.8, c + r * 2.2)), ((c, c + r), (c + r * 0.8, c + r * 2.2))):
+        pygame.draw.line(d, ink, a, b, max(4, r // 2 + 4))
+        pygame.draw.line(d, cloth, a, b, max(2, r // 2))
+    pygame.draw.ellipse(d, ink, (c - r - 2, c - 2, r * 2 + 4, r * 2 + 4))
+    pygame.draw.ellipse(d, cloth, (c - r, c, r * 2, r * 2))
+    pygame.draw.circle(d, ink, (c, c - r + 1), r + 3)
+    pygame.draw.circle(d, cloth, (c, c - r + 1), r + 1)
+    for k in (-1, 1):
+        pygame.draw.circle(d, PURPLE, (int(c + k * r * 0.45), c - r), max(2, r // 4))
+    pygame.draw.line(d, ink, (c - r * 0.4, c - r * 0.45), (c + r * 0.4, c - r * 0.45), 2)
+    if rot:
+        d = pygame.transform.rotate(d, rot)
+    surf.blit(d, d.get_rect(center=(int(x), int(y))))
+
+
+class DollShot:
+    def __init__(self, owner, ang):
+        self.owner, self.x, self.y, self.t, self.alive = owner, owner.x, owner.y, 0.0, True
+        self.vx, self.vy, self.bounces = math.cos(ang) * 430, math.sin(ang) * 430, 2
+
+    def update(self, dt, enemies, world):
+        self.t += dt
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        hit = False
+        if self.x < ARENA_RECT.left + 14 or self.x > ARENA_RECT.right - 14:
+            self.vx, hit = -self.vx, True
+        if self.y < ARENA_RECT.top + 14 or self.y > ARENA_RECT.bottom - 14:
+            self.vy, hit = -self.vy, True
+        self.x = max(ARENA_RECT.left + 14, min(ARENA_RECT.right - 14, self.x))
+        self.y = max(ARENA_RECT.top + 14, min(ARENA_RECT.bottom - 14, self.y))
+        if hit:
+            self.bounces -= 1
+            self.alive = self.bounces >= 0
+        for e in enemies:
+            if self.alive and e.alive and not e.in_air and math.hypot(e.x - self.x, e.y - self.y) < e.radius + 16:
+                self.alive = False
+                if e.receive_damage(8.0 * self.owner.dmg_mult, self.owner, world) and e.alive:
+                    self.owner.swap_with(e, world)
+
+    def draw(self, surf):
+        for k in range(1, 4):
+            pygame.draw.circle(surf, PURPLE, (int(self.x - self.vx * 0.03 * k), int(self.y - self.vy * 0.03 * k)), 9 - k * 2)
+        draw_doll(surf, self.x, self.y, 0.85, self.t * 500 // 15 * 15)
+
+
+class HexOrb:
+    def __init__(self, owner, target, ang):
+        self.owner, self.target, self.a = owner, target, ang
+        self.x, self.y, self.vx, self.vy, self.t, self.alive = owner.x, owner.y, 0.0, 0.0, 0.0, True
+
+    def update(self, dt, enemies, world):
+        self.t += dt
+        if self.t > 3.0:
+            self.alive = False
+            return
+        if self.target.alive:
+            want = math.atan2(self.target.y - self.y, self.target.x - self.x)
+            self.a += max(-3 * dt, min(3 * dt, (want - self.a + math.pi) % math.tau - math.pi))
+        sp = 170 + self.t * 80
+        self.x += (math.cos(self.a) * sp + self.vx) * dt
+        self.y += (math.sin(self.a) * sp + self.vy) * dt
+        self.x = max(ARENA_RECT.left + 9, min(ARENA_RECT.right - 9, self.x))
+        self.y = max(ARENA_RECT.top + 9, min(ARENA_RECT.bottom - 9, self.y))
+        for e in enemies:
+            if e.alive and not e.in_air and math.hypot(e.x - self.x, e.y - self.y) < e.radius + 11:
+                self.alive = False
+                if e.receive_damage(7.0 * self.owner.dmg_mult, self.owner, world):
+                    bar = e if hasattr(e, "cd_timer") else e.team_ref
+                    if bar is not None and hasattr(bar, "cd_timer"):
+                        bar.cd_timer = max(0.0, bar.cd_timer - 0.3)
+                    world["popups"].append(FloatingPopup(e.x, e.y - 50, "HEXED", PURPLE, WHITE, 15, 0.7))
+                return
+
+    def draw(self, surf):
+        x, y = int(self.x), int(self.y)
+        for k in range(4):
+            a = self.t * 7 + k * math.tau / 4
+            pygame.draw.circle(surf, HEXG, (int(x + math.cos(a) * 14), int(y + math.sin(a) * 14)), 4)
+        pygame.draw.circle(surf, (74, 44, 96), (x, y), 12)
+        pygame.draw.circle(surf, PURPLE, (x, y), 9)
+        pygame.draw.circle(surf, (236, 214, 255), (x - 3, y - 3), 3)
+
+
+class WitchFighter(BaseFighter):
+    def __init__(self, x, y):
+        super().__init__("WITCH", x, y, hp=260, color=HEXG, radius=32, speed=220.0)
+        self.cd_max, self.cd_timer, self.idx = 2.3, 0.0, 0
+        self.victim, self.swap_t, self._sharing = None, 0.0, False
+        self.move, self.tries, self.dir, self.hit, self.t = None, 0, (1.0, 0.0), set(), 0.0
+
+    # ---- body swap ----
+    def swap_with(self, e, world):
+        self.unswap()
+        if not self.grabbed_by and not e.grabbed_by and "update" not in e.__dict__:
+            self.x, self.y, e.x, e.y = e.x, e.y, self.x, self.y
+            self.clamp_to_walls()
+            e.clamp_to_walls()
+        self.victim, self.swap_t = e, SWAP_TIME
+        self.look, e.look = e.type, self.type
+        SFX_SUPER.play()
+        for f in (self, e):
+            f.squash = 0.25
+            world["effects"].append(Shock(f.x, f.y, 70, PURPLE, 0.4))
+            world["popups"].append(FloatingPopup(f.x, f.y - 52, "SWAPPED!", PURPLE, WHITE, 20, 1.0))
+
+    def unswap(self):
+        if self.victim is not None:
+            self.victim.look = None
+        self.victim, self.look, self.swap_t = None, None, 0.0
+
+    def receive_damage(self, amount, attacker, world):
+        v = self.victim
+        if v is not None and v.alive and attacker is not None and not self._sharing and not v.in_air:
+            self._sharing = True
+            v.receive_damage(amount * 0.45, self, world)
+            hit = super().receive_damage(amount * 0.55, attacker, world)
+            self._sharing = False
+        else:
+            hit = super().receive_damage(amount, attacker, world)
+        if not self.alive:
+            self.unswap()
+        return hit
+
+    def update_status(self, dt, world):
+        super().update_status(dt, world)
+        if self.victim is not None:
+            self.swap_t -= dt
+            if self.swap_t <= 0 or not self.victim.alive or not self.alive:
+                self.unswap()
+
+    def rush(self, near):
+        a = math.atan2(near.y - self.y, near.x - self.x)
+        self.dir, self.hit = (math.cos(a), math.sin(a)), set()
+        self.state, self.state_timer = "DASH", 0.5
+        self.tries -= 1
+        SFX_WHOOSH.play()
+
+    def update(self, dt, enemies, world):
+        if not self.alive or self.grabbed_by:
+            return
+        self.t += dt
+        if self.stun_timer > 0:
+            self.stun_timer -= dt
+            return
+        self.check_enemy_food_pickup(world)
+        living = [e for e in enemies if e.alive]
+        near = min(living, key=lambda e: math.hypot(e.x - self.x, e.y - self.y)) if living else None
+        if near is None:
+            self.state = "ROAM"
+        if self.state == "CAST":
+            self.state_timer -= dt
+            if self.state_timer <= 0:
+                self.state = "ROAM"
+                a = math.atan2(near.y + near.vy * 0.25 - self.y, near.x + near.vx * 0.25 - self.x)
+                if self.move == "SWAP":
+                    world["projectiles"].append(DollShot(self, a))
+                    SFX_WHOOSH.play()
+                elif self.move == "HEX":
+                    for k in (-1, 0, 1):
+                        world["projectiles"].append(HexOrb(self, random.choice(living), a + k * 0.9))
+                    SFX_CHARGE.play()
+                else:
+                    self.tries = 2
+                    self.rush(near)
+            return
+        if self.state == "DASH":
+            self.state_timer -= dt
+            a = math.atan2(near.y - self.y, near.x - self.x)
+            cur = math.atan2(self.dir[1], self.dir[0])
+            if not self.hit:
+                cur += max(-1.6 * dt, min(1.6 * dt, (a - cur + math.pi) % math.tau - math.pi))
+                self.dir = (math.cos(cur), math.sin(cur))
+            self.x += self.dir[0] * 610 * dt
+            self.y += self.dir[1] * 610 * dt
+            self.clamp_to_walls()
+            for e in living:
+                if e not in self.hit and not e.in_air and math.hypot(e.x - self.x, e.y - self.y) < self.radius + e.radius + 5:
+                    self.hit.add(e)
+                    e.receive_damage(12.0 * self.dmg_mult, self, world)
+                    e.apply_knockback(self.dir[0] * 880, self.dir[1] * 880, self, wall_damage=True)
+            if self.state_timer <= 0:
+                if self.tries > 0 and not self.hit:
+                    self.rush(near)
+                else:
+                    self.state = "ROAM"
+            return
+        self.move_and_bounce(dt)
+        if living:
+            self.cd_timer += dt * self.cd_rate()
+            if self.cd_timer >= self.cd_max:
+                self.cd_timer = 0.0
+                self.move = ("SWAP", "HEX", "DASH")[self.idx % 3]
+                self.idx += 1
+                self.state, self.state_timer = "CAST", 0.45
+                SFX_JUMP.play()
+
+    def draw(self, surf, enemies):
+        if not self.alive:
+            return
+        cx, cy = int(self.x), int(self.y)
+        if self.victim is not None and self.victim.alive:      # thread between the swapped pair
+            v = self.victim
+            pts = [(self.x + (v.x - self.x) * u / 14, self.y + (v.y - self.y) * u / 14 + math.sin(u * 1.3 + self.t * 9) * 6) for u in range(15)]
+            pygame.draw.lines(surf, PURPLE, False, pts, 3)
+            for f in (self, v):
+                pygame.draw.circle(surf, PURPLE, (int(f.x), int(f.y)), f.radius + 8, 3)
+        if self.state == "CAST":
+            for i in range(6):
+                a = self.t * 8 + i * math.tau / 6
+                pygame.draw.circle(surf, PURPLE if i % 2 else HEXG, (int(cx + math.cos(a) * (self.radius + 13)), int(cy + math.sin(a) * (self.radius + 13))), 5)
+        elif self.state == "DASH":
+            for k in range(1, 5):
+                pygame.draw.circle(surf, (92, 78, 104), (int(cx - self.dir[0] * k * 19), int(cy - self.dir[1] * k * 19)), max(4, self.radius - k * 6))
+            POSE[2] = math.sin(self.t * 34) * 9
+        draw_ball_avatar(surf, self.type, cx, cy, self.radius)
+        if self.stun_timer > 0:
+            draw_dashed_circle(surf, MEDUSA_PURPLE, (cx, cy), self.radius + 6, 3, 16)
+
+
+register_solo("WITCH", "The Witch", HEXG, WitchFighter, image=["witch", "majyo"], token="W")

@@ -112,6 +112,7 @@ def draw_battle(frame, team_left, team_right, world, t, arena_surf, arena_pos):
         _draw(frame, team_left, team_right, world, t, arena_surf, arena_pos)
     finally:
         drawing.POSE[:] = [1.0, 1.0, 0.0]
+        drawing.LOOK[:] = [None, None]
 
 
 _DIM = {}
@@ -163,7 +164,9 @@ def _draw(frame, team_left, team_right, world, t, arena_surf, arena_pos):
         if f.hidden or f in held:
             continue
         _pose(f, t)
+        drawing.LOOK[:] = [f.type, f.look]
         f.draw(frame, enemies)
+        drawing.LOOK[:] = [None, None]
         drawing.POSE[:] = [1.0, 1.0, 0.0]
         if f.alive and f.hit_flash > 0 and not f.in_air:
             draw_hit_flash(frame, f.x, f.y, f.radius, f.hit_flash)

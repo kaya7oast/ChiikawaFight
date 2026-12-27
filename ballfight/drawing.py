@@ -201,6 +201,7 @@ def _get_disc(color, radius):
     return _DISC_CACHE[key]
 
 
+LOOK = [None, None]     # [real sprite key, key to draw instead]
 POSE = [1.0, 1.0, 0.0]  # squash-x, squash-y, tilt in degrees (set by sim.draw_battle around each fighter)
 
 
@@ -215,6 +216,8 @@ def _posed(sprite):
 
 
 def draw_ball_avatar(surf, char_type, cx, cy, radius):
+    if LOOK[1] and char_type == LOOK[0]:
+        char_type = LOOK[1]
     info = registry.SPRITES.get(char_type, {})
     ring_col = info.get("color", WHITE)
     radius = max(4, int(radius))

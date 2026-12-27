@@ -63,6 +63,7 @@ class BaseFighter:
         self.boss_scale = 1.0      # > 1 in Boss Raid
         self.squash = 0.0          # squash & stretch timer
         self.hidden = False
+        self.look = None           # sprite key to be drawn as instead (the Witch's body swap)
 
     # ---------- shared status helpers ----------
     def cd_rate(self):

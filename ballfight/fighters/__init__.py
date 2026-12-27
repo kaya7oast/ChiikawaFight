@@ -18,3 +18,4 @@ from . import pajama  # noqa: F401
 from . import goblin  # noqa: F401
 from . import black_star  # noqa: F401
 from . import ode  # noqa: F401
+from . import witch  # noqa: F401

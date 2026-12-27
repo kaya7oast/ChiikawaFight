@@ -4,7 +4,8 @@ Black Star (280 HP, 1.4s attack bar) - every attack is a random wish, and every 
 - WISH FOR SPEED: three lightning dashes through the foe (15).  PRICE: he sits dizzy for 0.5s.
 - WISH FOR LOVE:  gravity drags foes in, four pulses (10).      PRICE: he gets flung into a wall.
 - WISH FOR LIFE:  heals 26.                                    PRICE: the foe heals 8.
-Picture: black_star.png
+Pictures: black_star.png, black_star_fly.png (dashing), star.png (granting a wish), star_mini_1..3.png (comets),
+star_angry.png (his super)
 """
 import math
 import random
@@ -16,11 +17,14 @@ from ..audio import *
 from ..effects import *
 from ..drawing import *
 from ..juice import Shock, HitSpark
+from ..assets import get_avatar
+from ..registry import register_sprite
 from ..teams import register_solo
 from .base import BaseFighter
 
 NIGHT = (104, 84, 160)
 GLOW = (190, 150, 255)
+STARS = ["STAR_MINI_1", "STAR_MINI_2", "STAR_MINI_3"]
 WISHES = {"POWER": (255, 150, 110), "SPEED": (255, 224, 110), "LOVE": (255, 140, 190), "LIFE": (130, 220, 140)}
 
 
@@ -31,6 +35,7 @@ class Comet:
         self.x = max(ARENA_RECT.left + 25, min(ARENA_RECT.right - 25, x))
         self.y = max(ARENA_RECT.top + 25, min(ARENA_RECT.bottom - 25, y))
         self.t, self.fall, self.alive = -delay, 0.62, True
+        self.pic = "BLACK_STAR" if me else random.choice(STARS)
 
     def update(self, dt, enemies, world):
         self.t += dt
@@ -58,8 +63,12 @@ class Comet:
         surf.set_clip(ARENA_RECT)
         for i in range(7, 0, -1):
             pygame.draw.circle(surf, tuple(int(c * (0.35 + 0.65 * (1 - i / 8))) for c in col), (int(x + i * 8), int(y - i * 17)), max(2, 13 - i))
-        pygame.draw.circle(surf, (56, 40, 92), (int(x), int(y)), 14)
-        pygame.draw.circle(surf, WHITE, (int(x), int(y)), 9)
+        img = get_avatar(self.pic, 44 if self.R > 40 else 34)
+        if img:
+            img = pygame.transform.rotate(img, int(self.t * 700) // 15 * 15)
+            surf.blit(img, img.get_rect(center=(int(x), int(y))))
+        else:
+            pygame.draw.circle(surf, WHITE, (int(x), int(y)), 11)
         surf.set_clip(clip)
 
 
@@ -183,7 +192,11 @@ class BlackStarFighter(BaseFighter):
             a = self.t * (6 if self.state == "WISH" else 2) + i * math.tau / 5
             r = self.radius + 11 + math.sin(self.t * 4 + i) * 3
             pygame.draw.circle(surf, col, (int(cx + math.cos(a) * r), int(cy + math.sin(a) * r)), 4)
-        draw_ball_avatar(surf, self.type, cx, int(cy + math.sin(self.t * 4) * 3), self.radius)
+        # he poses as a sweet yellow star while granting a wish, and streaks along in his flying picture
+        pic = {"WISH": "WISH_STAR", "DASH": "BLACK_STAR_FLY"}.get(self.state, self.type)
+        if self.look:
+            pic = self.type
+        draw_ball_avatar(surf, pic if get_avatar(pic, 58) else self.type, cx, int(cy + math.sin(self.t * 4) * 3), self.radius)
         for i, (due, w) in enumerate(self.price):    # unpaid wishes hang over his head
             pygame.draw.circle(surf, (60, 44, 76), (cx - 8 + i * 16, cy - self.radius - 14), 6)
             pygame.draw.circle(surf, WISHES[w], (cx - 8 + i * 16, cy - self.radius - 14), 4)
@@ -192,3 +205,5 @@ class BlackStarFighter(BaseFighter):
 
 
 register_solo("BLACK_STAR", "Black Star", NIGHT, BlackStarFighter, image=["black_star", "blackstar"], token="B")
+for _k, _f in [("WISH_STAR", "star"), ("STAR_ANGRY", "star_angry"), ("BLACK_STAR_FLY", "black_star_fly")] + [(k, k.lower()) for k in STARS]:
+    register_sprite(_k, (255, 236, 130) if "FLY" not in _k else NIGHT, image=_f, name="Black Star")

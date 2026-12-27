@@ -20,7 +20,7 @@ from ..fonts import get_font
 from ..teams import register_solo
 from .base import BaseFighter
 
-MOSS = (120, 146, 128)
+MOSS = (206, 188, 92)
 
 
 class QuakeRing:
