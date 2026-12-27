@@ -54,6 +54,13 @@ class QuakeRing:
         surf.set_clip(clip)
 
 
+def draw_rock(surf, x, y, r, shape, rot):
+    pts = [(x + math.cos(rot + i * 0.698) * r * s, y + math.sin(rot + i * 0.698) * r * s) for i, s in enumerate(shape)]
+    pygame.draw.polygon(surf, (162, 150, 144), pts)
+    pygame.draw.polygon(surf, (196, 186, 178), [(px * 0.55 + (x - 6) * 0.45, py * 0.55 + (y - 8) * 0.45) for px, py in pts])
+    pygame.draw.polygon(surf, (78, 66, 70), pts, 3)
+
+
 class Boulder:
     def __init__(self, owner, tx, ty, dmg):
         self.owner, self.sx, self.sy, self.dmg = owner, owner.x, owner.y, dmg
@@ -87,10 +94,7 @@ class Boulder:
         pygame.draw.circle(surf, (226, 150, 130), (int(self.tx), int(self.ty)), max(2, int(self.R * u)), 1)
         z = math.sin(u * math.pi)
         x, y, r = self.sx + (self.tx - self.sx) * u, self.sy + (self.ty - self.sy) * u - z * 170, 27 + z * 9
-        pts = [(x + math.cos(u * 6 + i * 0.698) * r * s, y + math.sin(u * 6 + i * 0.698) * r * s) for i, s in enumerate(self.shape)]
-        pygame.draw.polygon(surf, (162, 150, 144), pts)
-        pygame.draw.polygon(surf, (196, 186, 178), [(px * 0.55 + (x - 6) * 0.45, py * 0.55 + (y - 8) * 0.45) for px, py in pts])
-        pygame.draw.polygon(surf, (78, 66, 70), pts, 3)
+        draw_rock(surf, x, y, r, self.shape, u * 6)
 
 
 class OdeFighter(BaseFighter):

@@ -111,7 +111,7 @@ class RakkoFighter(BaseFighter):
             for e in living:
                 if e not in self.hit_targets and math.hypot(self.x - e.x, self.y - e.y) <= self.radius + e.radius + 54:
                     self.hit_targets.add(e)
-                    e.receive_damage(20.0, self, world)
+                    e.receive_damage(25.0, self, world)
             if self.state_timer <= 0:
                 self.state = "ROAM"
                 self.cd_timer = 0.0

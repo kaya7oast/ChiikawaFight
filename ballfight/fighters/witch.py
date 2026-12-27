@@ -1,5 +1,5 @@
 """
-The Witch (260 HP, 2.3s attack bar, 3-move cycle) - body-swap trickery
+The Witch (330 HP, 2.3s attack bar, 3-move cycle) - body-swap trickery
 - DOLL SWAP: throws a doll. If it hits (8 dmg) she and the victim trade places AND looks for 4s. While swapped,
   45% of the damage aimed at her lands on the victim instead.
 - HEX: three slow homing orbs, 7 dmg each, and each one knocks the victim's attack bar back a bit.
@@ -258,7 +258,7 @@ class Effigy(BaseFighter):
 
 class WitchFighter(BaseFighter):
     def __init__(self, x, y):
-        super().__init__("WITCH", x, y, hp=260, color=HEXG, radius=32, speed=220.0)
+        super().__init__("WITCH", x, y, hp=330 / HP_MULT, color=HEXG, radius=32, speed=220.0)
         self.cd_max, self.cd_timer, self.idx = 2.3, 0.0, 0
         self.victim, self.swap_t, self._sharing = None, 0.0, False
         self.move, self.tries, self.dir, self.hit, self.t = None, 0, (1.0, 0.0), set(), 0.0

@@ -258,7 +258,7 @@ class MermaidMinion(BaseFighter):
     COLLIDE_STATES = {"ROAM"}
 
     def __init__(self, x, y):
-        super().__init__("MERMAID", x, y, hp=40, color=MERMAID_PINK, radius=17, speed=215.0)
+        super().__init__("MERMAID", x, y, hp=50 / HP_MULT, color=MERMAID_PINK, radius=17, speed=215.0)
         self.target = None
         self.hit_done = False
 
@@ -312,7 +312,7 @@ class SirenFighter(BaseFighter):
     COLLIDE_STATES = {"ROAM", "SING"}
 
     def __init__(self, x, y):
-        super().__init__("SIREN", x, y, hp=150, color=SIREN_TEAL, radius=34, speed=190.0)
+        super().__init__("SIREN", x, y, hp=200 / HP_MULT, color=SIREN_TEAL, radius=34, speed=190.0)
         self.cd_max = 2.85
         self.cd_timer = 0.0
         self.attack_index = 0

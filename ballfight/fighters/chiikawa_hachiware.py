@@ -54,7 +54,7 @@ class DuoMemberFighter(BaseFighter):
         if self.type == "HACHIWARE":
             play_voice("hachiware_oi", "hachiware_nani")
         else:
-            play_voice("chiikawa_haaa", "chiikawa_yada")
+            play_voice("chiikawa_yada")   # (chiikawa_haaa.ogg is really Usagi's "huh?")
         if target:
             self.weapon_angle = math.atan2(target.y - self.y, target.x - self.x)
 
