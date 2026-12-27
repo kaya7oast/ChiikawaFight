@@ -105,8 +105,8 @@ class RingEffect:
 class FloatingPopup:
     """Clean numeric-only popup inside the arena (-15, -20, +10, etc.)."""
     def __init__(self, x, y, text, color, outline=WHITE, size=22, life=0.75):
-        self.x = x
-        self.y = y
+        self.x = max(ARENA_RECT.left + 26, min(ARENA_RECT.right - 26, x))
+        self.y = max(ARENA_RECT.top + 14, y)
         self.text = text
         self.color = color
         self.outline = outline

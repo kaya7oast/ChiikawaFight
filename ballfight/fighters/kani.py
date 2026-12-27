@@ -66,7 +66,7 @@ class BookProjectile:
             self.bounces -= 1
         for e in enemies:
             if e.alive and not e.in_air and math.hypot(self.x - e.x, self.y - e.y) <= self.radius + e.radius:
-                e.receive_damage(10.0, self.owner, world)
+                e.receive_damage(getattr(self, "damage", 10.0), self.owner, world)
                 self.volley.hits += 1
                 self.alive = False
                 return

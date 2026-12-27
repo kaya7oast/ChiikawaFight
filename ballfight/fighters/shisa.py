@@ -100,7 +100,9 @@ class RamenBowlLob:
             for e in enemies:
                 if e.alive and math.hypot(e.x - self.x, e.y - self.y) <= e.radius + 30:
                     e.receive_damage(self.damage, self.owner, world)
-            world["floor"].append(RamenPool(self.x, self.y, self.owner))
+            pool = RamenPool(self.x, self.y, self.owner)
+            pool.life = getattr(self, "pool_life", pool.life)
+            world["floor"].append(pool)
             for _ in range(12):
                 world["particles"].append(Particle(self.x, self.y, BROTH, 170))
 

@@ -6,6 +6,7 @@ import pygame
 from ..config import *
 from ..audio import *
 from ..effects import *
+from .. import juice
 
 
 # ==========================================
@@ -53,10 +54,20 @@ class BaseFighter:
         self.attached_by = None    # something latched on (e.g. Chiikabu) -> attack bar 30% slower
         self.cd_slow_timer = 0.0   # e.g. Siren's flood: attack bar 10% slower while > 0
 
+        # Supers / events / game feel
+        self.team_ref = None       # the roster team this ball belongs to (holds the SUPER meter + stats)
+        self.armor = 1.0           # extra damage-taken multiplier (0 = untouchable, used during supers)
+        self.fever = 1.0           # attack-bar multiplier from the FEVER event
+        self.boost = 1.0           # outgoing damage multiplier from events / boss mode
+        self.hp_scale = 1.0
+        self.boss_scale = 1.0      # > 1 in Boss Raid
+        self.squash = 0.0          # squash & stretch timer
+        self.hidden = False
+
     # ---------- shared status helpers ----------
     def cd_rate(self):
         """Multiply dt by this when filling the attack bar."""
-        rate = self.cd_rate_mult * (0.5 if self.daze_timer > 0 else 1.0)
+        rate = self.fever * self.cd_rate_mult * (0.5 if self.daze_timer > 0 else 1.0)
         if self.attached_by is not None and self.attached_by.alive:
             rate *= 0.7  # latched on (Chiikabu): attack bar 30% slower
         if self.cd_slow_timer > 0:
@@ -139,15 +150,18 @@ class BaseFighter:
         if not self.alive or self.in_air:
             return False
 
-        actual = amount * self.dmg_taken_mult
+        if self.armor <= 0:
+            return False
+        actual = amount * self.dmg_taken_mult * self.armor * world.get("rage", 1.0) * getattr(attacker, "boost", 1.0)
         self.hp = max(0.0, self.hp - actual)
-        SFX_HIT.play()
+        (SFX_HEAVY if actual >= 14 else SFX_HIT).play()
+        juice.on_damage(self, attacker, actual, world)
         self.hit_flash = 0.14
         world["shake"] = max(world.get("shake", 0.0), min(9.0, actual * 0.22))
         num_val = max(1, int(round(actual)))
         col = attacker.color if attacker else HP_GREEN
-        world["popups"].append(FloatingPopup(self.x, self.y - 28, f"-{num_val}", col, WHITE, 22))
-        for _ in range(12):
+        world["popups"].append(FloatingPopup(self.x, self.y - 28, f"-{num_val}", col, WHITE, min(44, 20 + num_val // 2)))
+        for _ in range(min(12, 4 + num_val // 3)):
             world["particles"].append(Particle(self.x, self.y, col, 180))
         return True
 
@@ -211,6 +225,7 @@ class BaseFighter:
             bounced = True
 
         if bounced and not self.in_air:
+            self.squash = max(self.squash, 0.14)
             SFX_BOUNCE.play()
         return bounced
 

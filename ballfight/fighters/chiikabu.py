@@ -107,9 +107,9 @@ class ChiikabuFighter(BaseFighter):
         self.form = 2
         self.type = "CHIIKABU_BIG"
         self.color = CHIIKABU_BIG_BROWN
-        self.max_hp = self.hp = 150.0
-        self._ui_trail = 150.0
-        self.radius = 36
+        self.max_hp = self.hp = 150.0 * self.hp_scale
+        self._ui_trail = self.hp
+        self.radius = int(36 * self.boss_scale)
         self.base_speed = 195.0
         self.cd_max = 2.9
         self.cd_timer = 0.0
@@ -134,9 +134,9 @@ class ChiikabuFighter(BaseFighter):
         self.form = 1
         self.type = "CHIIKABU"
         self.color = CHIIKABU_BROWN
-        self.max_hp = self.hp = 50.0
-        self._ui_trail = 50.0
-        self.radius = 26
+        self.max_hp = self.hp = 50.0 * self.hp_scale
+        self._ui_trail = self.hp
+        self.radius = int(26 * self.boss_scale)
         self.base_speed = 240.0
         self.cd_max = 2.5
         self.cd_timer = 0.0

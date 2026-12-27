@@ -5,6 +5,7 @@ import pygame
 
 from .config import WIDTH, ARENA_RECT, WHITE, DARK_SLATE, HP_GREEN, HP_GREEN_SHINE, DEKATSUYO_GOLD
 from .fonts import get_font, fit_font
+from .juice import RAINBOW, name_of
 from .drawing import draw_ball_avatar, draw_outlined_text, draw_gradient_bar
 
 CARD_W = 200
@@ -91,7 +92,7 @@ def draw_team_ui(surf, team, side, dt):
     if len(fighters) == 1:
         hero = fighters[0]
         pr = 25
-        pc = (card.x + pad + pr, card.y + 84)
+        pc = (card.x + pad + pr, card.y + 78)
         draw_ball_avatar(surf, hero.type, pc[0], pc[1], pr)
         if not hero.alive:
             _ko(surf, pc, pr)
@@ -99,7 +100,7 @@ def draw_team_ui(surf, team, side, dt):
         _hp_bar(surf, bar, hero, dt, get_font(17))
     else:
         top = card.y + 44                      # just under the title
-        avail = (card.bottom - 32) - top       # stop above the ATTACK bar
+        avail = (card.bottom - 42) - top       # stop above the ATTACK bar
         row_h = min(34, avail // len(fighters))
         for i, hero in enumerate(fighters):
             pr = max(9, row_h // 2 - 2)
@@ -115,14 +116,33 @@ def draw_team_ui(surf, team, side, dt):
 
     # Attack cooldown
     lbl = get_font(11).render("ATTACK", True, (160, 150, 170))
-    surf.blit(lbl, (card.x + pad, card.bottom - 26))
-    cd = pygame.Rect(card.x + pad + lbl.get_width() + 6, card.bottom - 24, card.width - pad * 2 - lbl.get_width() - 6, 9)
+    surf.blit(lbl, (card.x + pad, card.bottom - 39))
+    cd = pygame.Rect(card.x + pad + lbl.get_width() + 6, card.bottom - 37, card.width - pad * 2 - lbl.get_width() - 6, 9)
     pygame.draw.rect(surf, (238, 232, 240), cd, border_radius=5)
     fw = int(cd.width * team.cooldown_ratio)
     if fw > 0:
         draw_gradient_bar(surf, pygame.Rect(cd.x, cd.y, fw, cd.height), *info["bar_colors"])
     if team.cooldown_ratio >= 0.98:
         pygame.draw.rect(surf, WHITE, cd, 2, border_radius=5)
+
+    # SUPER bar(s): one per team on this side
+    subs = getattr(team, "subs", [team])
+    lbl = get_font(11).render("SUPER", True, (236, 150, 60))
+    surf.blit(lbl, (card.x + pad, card.bottom - 22))
+    x0 = cd.x
+    w = (card.right - pad - x0 - 4 * (len(subs) - 1)) / len(subs)
+    tick = pygame.time.get_ticks()
+    for i, st in enumerate(subs):
+        r = pygame.Rect(int(x0 + i * (w + 4)), card.bottom - 21, int(w), 12)
+        pygame.draw.rect(surf, (70, 56, 84), r, border_radius=6)
+        k = st.meter / 100.0
+        fw = int((r.width - 4) * k)
+        if fw > 2:
+            col = RAINBOW[(tick // 90) % 6] if k >= 0.999 else ((255, 206, 84) if k < 0.7 else (255, 158, 70))
+            pygame.draw.rect(surf, col, (r.x + 2, r.y + 2, fw, r.height - 4), border_radius=4)
+            pygame.draw.rect(surf, (255, 244, 206), (r.x + 4, r.y + 3, max(0, fw - 4), 2))
+        if k >= 0.7:
+            pygame.draw.rect(surf, (255, 236, 170), r, 1, border_radius=6)
 
 
 def _ko(surf, center, r):
@@ -132,47 +152,96 @@ def _ko(surf, center, r):
     draw_outlined_text(surf, get_font(max(10, r // 2 + 6)), "KO", (255, 120, 120), WHITE, center, 1)
 
 
-def draw_vs_badge(surf, match_time):
-    c = (WIDTH // 2, CARD_TOP + 62)
-    pygame.draw.circle(surf, (205, 190, 220), (c[0], c[1] + 4), 21)
-    pygame.draw.circle(surf, DARK_SLATE, c, 21)
+VS_RECT = pygame.Rect(WIDTH // 2 - 34, CARD_TOP + 34, 68, 112)
+
+
+def draw_vs_badge(surf, match_time, speed=1, overtime=False):
+    c = (WIDTH // 2, CARD_TOP + 56)
+    pygame.draw.circle(surf, DARK_SLATE, (c[0], c[1] + 4), 22)
+    pygame.draw.circle(surf, (190, 50, 70) if overtime else DARK_SLATE, c, 21)
     pygame.draw.circle(surf, DEKATSUYO_GOLD, c, 21, 3)
     draw_outlined_text(surf, get_font(17), "VS", WHITE, DARK_SLATE, c, 1)
     mins, secs = int(match_time) // 60, int(match_time) % 60
-    t = get_font(13).render(f"{mins:02d}:{secs:02d}", True, INK)
-    surf.blit(t, t.get_rect(center=(c[0], c[1] + 36)))
+    draw_outlined_text(surf, get_font(14), f"{mins:02d}:{secs:02d}", (255, 140, 140) if overtime else WHITE, INK, (c[0], c[1] + 34), 2)
+    pill = pygame.Rect(0, 0, 44, 22)
+    pill.center = (c[0], c[1] + 62)
+    pygame.draw.rect(surf, (255, 206, 90) if speed > 1 else (244, 238, 248), pill, border_radius=11)
+    pygame.draw.rect(surf, INK, pill, 2, border_radius=11)
+    t = get_font(13).render(f"x{speed}", True, INK)
+    surf.blit(t, t.get_rect(center=pill.center))
 
 
-def draw_winner(surf, team, side, anim):
-    """anim: seconds since the match ended (for the pop-in)."""
-    shade = pygame.Surface(ARENA_RECT.size, pygame.SRCALPHA)
-    shade.fill((40, 30, 60, min(120, int(anim * 300))))
-    surf.blit(shade, ARENA_RECT)
-
-    scale = min(1.0, anim / 0.25)
-    pop = 1.0 + 0.12 * math.sin(min(1.0, anim / 0.35) * math.pi)
-    w, h = int((ARENA_RECT.width - 70) * scale * pop), int(150 * scale * pop)
-    if w < 10 or h < 10:
+def draw_winner(surf, team, side, anim, loser=None, coins=None, label="WINS!"):
+    """anim: seconds since the match ended. Shows after the K.O. moment."""
+    anim -= 1.15
+    if anim <= 0:
         return
-    box = pygame.Rect(0, 0, w, h)
+    shade = pygame.Surface(ARENA_RECT.size)
+    shade.fill((30, 22, 52))
+    shade.set_alpha(min(150, int(anim * 400)))
+    surf.blit(shade, ARENA_RECT)
+    col = team.info["bar_colors"][0]
+    scale = min(1.0, anim / 0.22)
+    pop = 1.0 + 0.10 * math.sin(min(1.0, anim / 0.32) * math.pi)
+    box = pygame.Rect(0, 0, int(410 * scale * pop), int(384 * scale * pop))
     box.center = ARENA_RECT.center
-    pygame.draw.rect(surf, (60, 40, 80), box.move(0, 6), border_radius=22)
-    pygame.draw.rect(surf, WHITE, box, border_radius=22)
-    pygame.draw.rect(surf, team.info["bar_colors"][0], box, 5, border_radius=22)
+    if box.w < 10:
+        return
+    pygame.draw.rect(surf, (52, 38, 70), box.move(0, 7), border_radius=26)
+    pygame.draw.rect(surf, (255, 253, 248), box, border_radius=26)
+    pygame.draw.rect(surf, col, box, 6, border_radius=26)
     if scale < 1.0:
         return
-
-    shown = [f for f in team.fighters if f.hud]
+    # spinning sun-rays behind the winner
+    clip = surf.get_clip()
+    head = pygame.Rect(box.x + 6, box.y + 6, box.w - 12, 130)
+    surf.set_clip(head)
+    pale = tuple(int(v + (255 - v) * 0.72) for v in col[:3])
+    for i in range(12):
+        a = anim * 0.6 + i * math.tau / 12
+        pygame.draw.polygon(surf, pale, [(box.centerx, box.y + 70), (box.centerx + math.cos(a) * 300, box.y + 70 + math.sin(a) * 300),
+                                         (box.centerx + math.cos(a + 0.26) * 300, box.y + 70 + math.sin(a + 0.26) * 300)])
+    surf.set_clip(clip)
+    shown = [f for f in team.fighters if f.core]
     n = len(shown)
-    r = 30 if n <= 3 else 24
-    start = box.centerx - (n - 1) * (r * 2 + 8) // 2
-    bob = int(math.sin(anim * 5) * 4)
+    r = {1: 46, 2: 40}.get(n, 32)
+    start = box.centerx - (n - 1) * (r * 2 + 6) // 2
     for i, f in enumerate(shown):
-        draw_ball_avatar(surf, f.type, start + i * (r * 2 + 8), box.top + 46 + bob, r)
+        hop = abs(math.sin(anim * 5 + i * 0.7)) * 16
+        draw_ball_avatar(surf, f.type, start + i * (r * 2 + 6), int(box.top + 78 - hop), r)
+        if not f.alive:
+            _ko(surf, (start + i * (r * 2 + 6), int(box.top + 78 - hop)), 16)
     name = team.info["name"]
-    font = fit_font(name, box.width - 30, 26, 11)
-    draw_outlined_text(surf, font, name, team.info["bar_colors"][0], INK, (box.centerx, box.top + 98), 2)
-    draw_outlined_text(surf, get_font(20), "WINS!", DEKATSUYO_GOLD, INK, (box.centerx, box.top + 126), 2)
+    draw_outlined_text(surf, fit_font(name, box.width - 40, 30, 12), name, col, INK, (box.centerx, box.top + 156), 2)
+    draw_outlined_text(surf, get_font(24), label, DEKATSUYO_GOLD, INK, (box.centerx, box.top + 186), 2)
+
+    def total(t, key, fn=sum):
+        return fn([s.stats[key] for s in getattr(t, "subs", [t])])
+
+    rows = [("damage", "dealt", sum), ("biggest hit", "best", max), ("best combo", "maxcombo", max), ("supers", "supers", sum), ("snacks eaten", "snacks", sum)]
+    y = box.top + 214
+    for i, (lab, key, fn) in enumerate(rows):
+        if anim < 0.25 + i * 0.12:
+            break
+        a, b = int(round(total(team, key, fn))), int(round(total(loser, key, fn))) if loser else 0
+        if i % 2 == 0:
+            pygame.draw.rect(surf, (246, 240, 248), (box.x + 24, y - 11, box.w - 48, 22), border_radius=8)
+        t = get_font(14, bold=False).render(lab, True, (120, 106, 134))
+        surf.blit(t, t.get_rect(center=(box.centerx, y)))
+        ta = get_font(17).render(str(a), True, INK)
+        surf.blit(ta, ta.get_rect(center=(box.x + 74, y)))
+        tb = get_font(15).render(str(b), True, (168, 156, 180))
+        surf.blit(tb, tb.get_rect(center=(box.right - 74, y)))
+        y += 23
+    if anim > 0.95:
+        if coins:
+            v, why = coins
+            txt = f"{'+' if v >= 0 else ''}{v} fan coins  -  {why}"
+            draw_outlined_text(surf, fit_font(txt, box.width - 50, 17, 11), txt, (112, 190, 104) if v >= 0 else (226, 112, 112), WHITE, (box.centerx, box.bottom - 40), 1)
+        else:
+            best = max(team.fighters, key=lambda f: getattr(f, "dealt", 0))
+            txt = f"MVP: {name_of(best)}"
+            draw_outlined_text(surf, get_font(17), txt, col, INK, (box.centerx, box.bottom - 40), 1)
 
 
 # Big tap targets under the arena (also used for mouse clicks)
@@ -195,10 +264,10 @@ def _arrow(surf, cx, cy, flip, col):
     pygame.draw.polygon(surf, col, [(cx - 5 * d, cy - 7), (cx + 6 * d, cy), (cx - 5 * d, cy + 7)])
 
 
-def draw_footer(surf, pressed=None):
+def draw_footer(surf, pressed=None, log=None, hint=None, labels=None):
     pressed = pressed or {}
     for name, rect in BUTTONS.items():
-        big, small, col = _BTN_STYLE[name]
+        big, small, col = (labels or {}).get(name) or _BTN_STYLE[name]
         down = name in pressed
         r = rect.move(0, 4 if down else 0)
         if not down:
@@ -210,7 +279,26 @@ def draw_footer(surf, pressed=None):
         t = get_font(11).render(small, True, INK)
         surf.blit(t, t.get_rect(center=(r.centerx, r.centery + 15)))
 
-    y = _BY + 60
-    draw_outlined_text(surf, get_font(30), "CHIIKAWA BALL FIGHT", (255, 150, 180), INK, (WIDTH // 2, y + 44), 2)
-    sub = get_font(12, bold=False).render("tap MENU (or a team card) to pick who fights", True, (130, 120, 145))
-    surf.blit(sub, sub.get_rect(center=(WIDTH // 2, y + 72)))
+    draw_ticker(surf, log, hint)
+
+
+TICKER = pygame.Rect(ARENA_RECT.left, _BY + 76, ARENA_RECT.width, 82)
+
+
+def draw_ticker(surf, log, hint=None):
+    """Live commentary box."""
+    r = TICKER
+    pygame.draw.rect(surf, (44, 34, 60), r, border_radius=18)
+    pygame.draw.rect(surf, (255, 214, 226), r, 3, border_radius=18)
+    pygame.draw.rect(surf, (236, 78, 98), (r.x + 16, r.y - 9, 52, 19), border_radius=9)
+    t = get_font(11).render("LIVE", True, WHITE)
+    surf.blit(t, t.get_rect(center=(r.x + 42, r.y + 1)))
+    if log:
+        text, col, _ = log[-1]
+        f = fit_font(text, r.width - 36, 21, 12)
+        t = f.render(text, True, tuple(int(v + (255 - v) * 0.4) for v in col[:3]))
+        surf.blit(t, t.get_rect(center=(r.centerx, r.y + 32)))
+    sub = hint or (log[-2][0] if log and len(log) > 1 else "")
+    if sub:
+        t = fit_font(sub, r.width - 36, 13, 10, bold=False).render(sub, True, (176, 162, 196))
+        surf.blit(t, t.get_rect(center=(r.centerx, r.y + 60)))

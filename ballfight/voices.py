@@ -11,6 +11,7 @@ import random
 import pygame
 
 from .config import VOICES_ON, VOICE_VOLUME
+from .audio import SETTINGS
 
 SOUND_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sounds")
 _SOUNDS = {}
@@ -39,6 +40,8 @@ def init_voices():
 
 def play_voice(*names, cooldown=0.8):
     """Play one of the given clips at random (only ones that exist). Speaker cooldown in seconds."""
+    if SETTINGS["mute"]:
+        return
     have = [n for n in names if n in _SOUNDS]
     if not have:
         return

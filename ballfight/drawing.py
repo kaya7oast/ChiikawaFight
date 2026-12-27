@@ -201,6 +201,19 @@ def _get_disc(color, radius):
     return _DISC_CACHE[key]
 
 
+POSE = [1.0, 1.0, 0.0]  # squash-x, squash-y, tilt in degrees (set by sim.draw_battle around each fighter)
+
+
+def _posed(sprite):
+    sx, sy, rot = POSE
+    if abs(sx - 1) > 0.01 or abs(sy - 1) > 0.01:
+        w, h = sprite.get_size()
+        sprite = pygame.transform.smoothscale(sprite, (max(1, int(w * sx)), max(1, int(h * sy))))
+    if abs(rot) > 1:
+        sprite = pygame.transform.rotozoom(sprite, rot, 1.0)
+    return sprite
+
+
 def draw_ball_avatar(surf, char_type, cx, cy, radius):
     info = registry.SPRITES.get(char_type, {})
     ring_col = info.get("color", WHITE)
@@ -214,6 +227,8 @@ def draw_ball_avatar(surf, char_type, cx, cy, radius):
             disc = _get_disc(ring_col, radius)
             surf.blit(disc, disc.get_rect(center=(cx, cy)))
             pygame.draw.circle(surf, ring_col, (cx, cy), radius, 4)
+        if POSE != [1.0, 1.0, 0.0]:
+            sprite = _posed(sprite)
         surf.blit(sprite, sprite.get_rect(center=(cx, cy)))
         return
 

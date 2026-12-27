@@ -4,6 +4,7 @@ Sounds are generated to match whatever format the mixer actually opened with.
 """
 import array
 import math
+import os
 import random
 
 import pygame
@@ -77,3 +78,75 @@ SFX_COUNTER = make_sfx(880, 440, 0.16, "square", 0.20)
 SFX_CLAW = make_sfx(520, 180, 0.08, "noise", 0.18)
 SFX_STARE = make_sfx(310, 140, 0.30, "square", 0.20)
 SFX_CRAZY = make_sfx(420, 920, 0.20, "square", 0.16)
+
+
+# ---------------------------------------------------------------- recorded SFX + music (audio/ folder)
+AUDIO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "audio")
+SETTINGS = {"mute": False, "track": None}
+
+
+class _Sfx:
+    """File sound that can't be spammed (min gap between plays) and respects mute."""
+    def __init__(self, name, fallback=None, gap=0.05):
+        self.gap, self.last = gap, -9.0
+        try:
+            self.snd = pygame.mixer.Sound(os.path.join(AUDIO_DIR, f"sfx_{name}.ogg"))
+        except Exception as e:
+            print(f"[Audio Warning] sfx_{name}: {e}")
+            self.snd = fallback or _Silent()
+
+    def play(self, *a, **k):
+        now = pygame.time.get_ticks() / 1000.0
+        if SETTINGS["mute"] or now - self.last < self.gap:
+            return
+        self.last = now
+        self.snd.play()
+
+
+class _Gate:
+    """Same mute + spam gate for the generated beeps above."""
+    def __init__(self, snd, gap=0.04):
+        self.snd, self.gap, self.last = snd, gap, -9.0
+
+    play = _Sfx.play
+
+
+for _k in [k for k in list(globals()) if k.startswith("SFX_")]:
+    globals()[_k] = _Gate(globals()[_k])
+SFX_HIT = _Sfx("hit", SFX_HIT)
+SFX_BOUNCE = _Sfx("bounce", SFX_BOUNCE, 0.06)
+SFX_HEAVY = _Sfx("heavy", SFX_SLAM, 0.07)
+SFX_KO = _Sfx("ko", SFX_EXPLODE)
+SFX_BOING = _Sfx("boing", SFX_JUMP)
+SFX_SUPER = _Sfx("super", SFX_CHARGE)
+SFX_BOOM = _Sfx("boom", SFX_EXPLODE, 0.09)
+SFX_SLASH = _Sfx("slash", SFX_CLAW)
+SFX_COIN = _Sfx("coin", SFX_WEED)
+SFX_HEAL = _Sfx("heal", SFX_WEED)
+SFX_SPLASH = _Sfx("splash", SFX_SLAM, 0.1)
+SFX_WHOOSH = _Sfx("whoosh", SFX_SPIN)
+SFX_EVENT = _Sfx("event", SFX_WARN)
+SFX_ALARM = _Sfx("alarm", SFX_WARN)
+SFX_CLICK = _Sfx("click", SFX_SEED)
+SFX_CHEER = _Sfx("cheer", None, 0.5)
+
+
+def play_music(track, loop=True):
+    """menu / battle / boss / victory. Does nothing if that track is already on."""
+    if SETTINGS["track"] == track:
+        return
+    SETTINGS["track"] = track
+    try:
+        pygame.mixer.music.load(os.path.join(AUDIO_DIR, f"music_{track}.ogg"))
+        pygame.mixer.music.set_volume(0.0 if SETTINGS["mute"] else 0.42)
+        pygame.mixer.music.play(-1 if loop else 0)
+    except Exception as e:
+        print(f"[Music Warning] {track}: {e}")
+
+
+def toggle_mute():
+    SETTINGS["mute"] = not SETTINGS["mute"]
+    try:
+        pygame.mixer.music.set_volume(0.0 if SETTINGS["mute"] else 0.42)
+    except Exception:
+        pass

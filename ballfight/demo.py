@@ -134,7 +134,7 @@ class IntroDemo:
         self.t = 0.0
         self.team = build_team(key, "LEFT")
         self.dummy_team = DummyTeam()
-        self.world = new_world()
+        self.world = new_world(demo=True)
         for obj in self._cd_owners():  # first move comes out almost straight away
             obj.cd_timer = obj.cd_max * 0.8
 

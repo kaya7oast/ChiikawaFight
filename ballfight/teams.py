@@ -30,6 +30,10 @@ def build_team(key, side):
     info = registry.ROSTER[key]
     team = info["build"](side)
     team.info = info
+    team.meter = 0.0           # SUPER meter, 0-100
+    team.stats = {"dealt": 0.0, "best": 0.0, "combo": 0, "combo_t": -9.0, "maxcombo": 0, "supers": 0, "snacks": 0}
+    for f in team.fighters:
+        f.team_ref = team
     return team
 
 
@@ -64,9 +68,27 @@ class CompositeTeam:
             t.update(dt, enemies, world)
 
 
-def build_side(keys, side):
+def make_boss(team):
+    """Boss Raid: a giant, very tanky version of a normal team."""
+    solo = sum(1 for f in team.fighters if f.core) == 1
+    for f in team.fighters:
+        k = 1.85 if solo and f.core else 1.4
+        f.boss_scale = k
+        f.radius = int(f.radius * k)
+        f.hp_scale = 2.5
+        f.hp = f.max_hp = f.max_hp * f.hp_scale
+        f.boost = 1.1
+        f.base_speed *= 0.85
+        f.clamp_to_walls()
+    team.boss_team = True
+    team.meter = 40.0
+
+
+def build_side(keys, side, boss=False):
     """keys = list of roster keys for one side (1 for 1v1, 2 for 2v2)."""
     teams = [build_team(k, side) for k in keys]
+    if boss:
+        make_boss(teams[0])
     if len(teams) == 1:
         return teams[0]
     # spread the teams out vertically so they don't spawn on top of each other
@@ -77,3 +99,7 @@ def build_side(keys, side):
             f.y += off
             f.clamp_to_walls()
     return CompositeTeam(teams)
+
+
+def sub_teams(team):
+    return team.subs if isinstance(team, CompositeTeam) else [team]
