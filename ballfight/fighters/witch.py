@@ -2,10 +2,10 @@
 The Witch (350 HP, 2.3s attack bar, 5-move cycle) - body-swap trickery
 - DOLL SWAP: throws a doll. If it hits (8 dmg) she and the victim trade places AND looks for 4s. While swapped,
   45% of the damage aimed at her lands on the victim instead.
-- HEX: three slow homing orbs, 7 dmg each, and each one knocks the victim's attack bar back a bit.
+- HEX: three slow homing orbs, 9 dmg each, and the victim's attack bar fills 40% slower for 1.5s.
 - MAD DASH: she sprints at the foe cackling: 14.4 dmg and a big shove. Two tries.
 - TOY CURSE: chants while a magic circle closes around a foe (it can still walk out). Caught = 14 dmg and stuck inside a
-  plastic toy for 1.3s. In the story she traps souls in little toy figures like this.
+  plastic toy for 2s, and their attack bar and SUPER bar stand still. In the story she traps souls in little toy figures like this.
 - BODY DEALER: three little dolls climb out of her sleeve and toddle after the foes: 9 dmg each and a slowed attack bar.
 - SUPER: see Effigy below.
 Picture: witch.png
@@ -103,10 +103,8 @@ class HexOrb:
         for e in enemies:
             if e.alive and not e.in_air and math.hypot(e.x - self.x, e.y - self.y) < e.radius + 11:
                 self.alive = False
-                if e.receive_damage(7.0 * self.owner.dmg_mult, self.owner, world):
-                    bar = e if hasattr(e, "cd_timer") else e.team_ref
-                    if bar is not None and hasattr(bar, "cd_timer"):
-                        bar.cd_timer = max(0.0, bar.cd_timer - 0.3)
+                if e.receive_damage(9.0 * self.owner.dmg_mult, self.owner, world):
+                    getattr(e, "foe", e).hexed = 1.5
                     world["popups"].append(FloatingPopup(e.x, e.y - 50, "HEXED", PURPLE, WHITE, 15, 0.7))
                 return
 
@@ -122,7 +120,7 @@ class HexOrb:
 
 class ToyCurse:
     """A circle that creeps after one foe, then snaps shut. Whoever is inside becomes a toy for a moment."""
-    CLOSE, R, HOLD = 1.0, 66, 1.3
+    CLOSE, R, HOLD = 1.0, 66, 2.0
 
     def __init__(self, owner, target):
         self.owner, self.target = owner, getattr(target, "foe", target)
@@ -150,6 +148,7 @@ class ToyCurse:
                 if e.receive_damage(14.0 * self.owner.dmg_mult, self.owner, world) and e.alive and "update" not in e.__dict__:
                     e.apply_stun(self.HOLD, world)
                     if e.stun_timer > 0:
+                        e.sealed = self.HOLD
                         world["effects_top"].append(ToyBox(e, self.HOLD))
 
     def draw(self, surf):

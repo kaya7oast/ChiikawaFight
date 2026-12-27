@@ -7,7 +7,7 @@ import pygame
 from .config import ARENA_RECT, WHITE, WEED_GREEN, HP_GREEN
 from .audio import SFX_EVENT, SFX_COIN, SFX_HEAL, SFX_WEED, SFX_SUPER
 from .effects import FloatingPopup, Particle
-from .juice import BigText, METER_MAX, name_of, glow, Shock
+from .juice import BigText, METER_MAX, Shock, charge
 from .stages import FULL, star_poly
 from .scene import draw_shadow
 
@@ -50,7 +50,7 @@ class Pickup:
             pop, col = "+SUPER", (240, 176, 50)
             SFX_COIN.play()
             if team:
-                team.meter = min(METER_MAX, team.meter + 7)
+                charge(team, 7)
         elif self.kind == "WEED":
             pop, col = "pulled!", WEED_GREEN
             SFX_WEED.play()

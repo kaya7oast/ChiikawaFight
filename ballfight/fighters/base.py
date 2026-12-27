@@ -51,6 +51,8 @@ class BaseFighter:
         self.kb_wall_cd = 0.0
         self.kb_wall_daze = 0.0    # daze applied when a knockback slams them into a wall
         self.attached_by = None    # something latched on (e.g. Chiikabu) -> attack bar 30% slower
+        self.sealed = 0.0          # stuck in the Witch's toy box: attack + SUPER bars stand still
+        self.hexed = 0.0           # hit by a hex orb: attack bar 40% slower
         self.cd_slow_timer = 0.0   # e.g. Siren's flood: attack bar 10% slower while > 0
 
         # Supers / events / game feel
@@ -72,6 +74,10 @@ class BaseFighter:
             rate *= 0.7  # latched on (Chiikabu): attack bar 30% slower
         if self.cd_slow_timer > 0:
             rate *= 0.9
+        if self.hexed > 0:
+            rate *= 0.6
+        if juice.bars_frozen(self.team_ref) or (self.sealed > 0 and self.stun_timer > 0):
+            return 0.0
         return rate
 
     def apply_daze(self, duration):
@@ -93,6 +99,8 @@ class BaseFighter:
             self.daze_timer -= dt
         if self.kb_wall_cd > 0:
             self.kb_wall_cd -= dt
+        self.sealed = max(0.0, self.sealed - dt)
+        self.hexed = max(0.0, self.hexed - dt)
         if self.cd_slow_timer > 0:
             self.cd_slow_timer -= dt
         if self.attached_by is not None and not self.attached_by.alive:

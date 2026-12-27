@@ -15,7 +15,7 @@ from .assets import get_avatar
 from .drawing import draw_ball_avatar
 from .effects import FloatingPopup, Particle
 from .fonts import get_font, fit_font
-from .juice import steal, RAINBOW, HitSpark, Waterspout, whirl_frames, Shock, Trail, glow, name_of, outlined
+from .juice import charge, steal, RAINBOW, HitSpark, Waterspout, whirl_frames, Shock, Trail, glow, name_of, outlined
 from .stages import FULL, star_poly
 from .voices import play_voice
 from .world_objects import DekatsuyoRunner
@@ -818,10 +818,13 @@ class PajamaSuper(Super):
     One lane at a time, so you can always see what is about to happen. The last beat hits everyone.
     """
     dur, dim, under = 6.0, 0.62, True
-    INTRO, BEAT, BEATS = 0.7, 0.62, 8
+    INTRO, BEAT = 0.7, 0.62
 
     def start(self, enemies, world):
         self.band = [f for f in self.team.fighters if f.alive]
+        down = len(self.team.fighters) - len(self.band)
+        self.beats = 8 - down                 # fewer dancers = wider lanes, so fewer beats too
+        self.dur = self.INTRO + self.BEAT * self.beats + 0.34
         self.from_ = [(f.x, f.y) for f in self.band]
         self.hold(*self.band, armor=0.4)
         self.k, self.lane, self.boom = -1, None, []       # boom: [lane, time left]
@@ -861,7 +864,7 @@ class PajamaSuper(Super):
                         self.hit(e, 14.0, world, 0, 420)
             self.k = k
             ok = [i for i, f in enumerate(self.band) if f.alive]
-            if k < self.BEATS and ok:
+            if k < self.beats and ok:
                 aim = self.lane_of(random.choice(live))   # usually whoever is above a foe, never twice in a row
                 pick = [i for i in ok if i != self.lane] or ok
                 self.lane = aim if aim in pick and random.random() < 0.7 else random.choice(pick)
@@ -936,7 +939,7 @@ class GoblinSuper(Super):
                         if self.hit(e, 2.6, world):
                             self.loot += 1
                             SFX_COIN.play()
-                            f.hp = min(f.max_hp, f.hp + 1.0)
+                            f.hp = min(f.max_hp, f.hp + 2.0)
                             if e.team_ref:
                                 steal(world, e, None, 2.0)
         else:
@@ -1165,7 +1168,7 @@ def step_supers(world, teams, dt, sides=()):
     if world.get("super"):
         return
     for t in teams:
-        t.meter = min(100.0, t.meter + 1.1 * dt * world.get("charge", 1.0))
+        charge(t, 1.1 * dt * world.get("charge", 1.0))
     for t in random.sample(teams, len(teams)):
         cls = SUPERS.get(t.info["key"])
         if t.meter < 100 or cls is None:

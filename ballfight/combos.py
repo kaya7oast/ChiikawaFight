@@ -506,7 +506,7 @@ class StolenWishes(Combo):
             f, e = gang[self.n % len(gang)], live[self.n % len(live)]
             self.n += 1
             lead = 0.42
-            self.shots.append([f.x, f.y, e.x + e.vx * lead * 0.7, e.y + e.vy * lead * 0.7, 0.0, lead])
+            self.shots.append([f.x, f.y, e.x + e.vx * lead * 0.7, e.y + e.vy * lead * 0.7, 0.0, lead, f])
             SFX_COIN.play()
         for s in list(self.shots):
             s[4] += dt
@@ -516,6 +516,8 @@ class StolenWishes(Combo):
                 for e in live:
                     if math.hypot(e.x - s[2], e.y - s[3]) < 46 + e.radius and self.hit(e, 3.6, world):
                         steal(world, e, None, 2.0)
+                        if s[6].alive:
+                            s[6].hp = min(s[6].max_hp, s[6].hp + 2.0)
 
     def finish(self, live, world):
         e = self.near(live)
@@ -529,7 +531,7 @@ class StolenWishes(Combo):
         for f in self.ta.fighters:
             if f.alive:
                 draw_sack(surf, f.x + 14, f.y - 16, 0.9)
-        for x0, y0, x1, y1, t, d in self.shots:
+        for x0, y0, x1, y1, t, d, _ in self.shots:
             u = t / d
             x, y = x0 + (x1 - x0) * u, y0 + (y1 - y0) * u - math.sin(u * math.pi) * 70
             glow(surf, x, y, 30, (255, 220, 120), 0.8)

@@ -15,11 +15,11 @@ from .base import BaseFighter
 
 
 # ==========================================
-# CHARACTER 3: RAKKO (250 HP, 3.6s CD, moves AND charges his next attack during Counter)
+# CHARACTER 3: RAKKO (335 HP, 3.6s CD, moves AND charges his next attack during Counter)
 # ==========================================
 class RakkoFighter(BaseFighter):
     def __init__(self, x, y):
-        super().__init__("RAKKO", x, y, hp=250, color=RAKKO_BROWN, radius=31, speed=225.0)
+        super().__init__("RAKKO", x, y, hp=335 / HP_MULT, color=RAKKO_BROWN, radius=31, speed=225.0)
         self.cd_max = 3.6
         self.cd_timer = 0.0
         self.attack_index = 0

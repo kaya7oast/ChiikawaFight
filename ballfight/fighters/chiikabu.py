@@ -1,12 +1,12 @@
 """
 Chiikabu (two forms)
-FORM 1 - small beetle: 50 HP, 2.5s attack cooldown. When it "dies" it transforms into form 2.
+FORM 1 - small beetle: 50 HP, 2.1s attack cooldown. When it "dies" it transforms into form 2.
 - Attack 1 HORN CHARGE: slows down, vibrates, then rushes the enemy: 10 dmg + heavy knockback.
   Being slammed into a wall hurts a little and dazes them (attack bar 50% slower for 3s).
 - Attack 2 LATCH ON: pounces and sticks to the enemy for 2s: 5 dmg every 0.5s and their attack
   bar fills 30% slower. While latched it takes 30% less damage and reflects 20% of the damage it
   takes back at the attacker. Taking more than 30 dmg while latched throws it off: stunned 2s.
-FORM 2 - big muscle form: 150 HP, 2.9s attack cooldown.
+FORM 2 - big muscle form: 150 HP, 2.1s attack cooldown.
 - Attack 1 DIVE: flies up for 1s (untouchable, drifts toward the enemy) and crashes down, 30 dmg.
 - Attack 2 PUNCH: a stronger horn charge, 25 dmg on hit (same knockback / wall daze).
 - Passive LAST STAND: the first hit that would kill it leaves it on 1 HP instead.
@@ -42,7 +42,7 @@ class ChiikabuFighter(BaseFighter):
     def __init__(self, x, y):
         super().__init__("CHIIKABU", x, y, hp=50, color=CHIIKABU_BROWN, radius=26, speed=240.0)
         self.form = 1
-        self.cd_max = 2.5
+        self.cd_max = 2.1
         self.cd_timer = 0.0
         self.attack_index = 0
         self.target = None
@@ -111,7 +111,7 @@ class ChiikabuFighter(BaseFighter):
         self._ui_trail = self.hp
         self.radius = int(36 * self.boss_scale)
         self.base_speed = 195.0
-        self.cd_max = 2.9
+        self.cd_max = 2.1
         self.cd_timer = 0.0
         self.attack_index = 0
         self.charge_damage = 25.0
@@ -138,7 +138,7 @@ class ChiikabuFighter(BaseFighter):
         self._ui_trail = self.hp
         self.radius = int(26 * self.boss_scale)
         self.base_speed = 240.0
-        self.cd_max = 2.5
+        self.cd_max = 2.1
         self.cd_timer = 0.0
         self.attack_index = 0
         self.charge_damage = 10.0

@@ -24,6 +24,7 @@ from .base import BaseFighter
 
 NIGHT = (104, 84, 160)
 GLOW = (190, 150, 255)
+LOVE_R = 150      # reach of the LOVE pulses
 STARS = ["STAR_MINI_1", "STAR_MINI_2", "STAR_MINI_3"]
 WISHES = {"POWER": (255, 150, 110), "SPEED": (255, 224, 110), "LOVE": (255, 140, 190), "LIFE": (130, 220, 140)}
 
@@ -119,7 +120,7 @@ class BlackStarFighter(BaseFighter):
                 if w == "POWER":
                     for i in range(3):
                         e = random.choice(living)
-                        world["projectiles"].append(Comet(self, e.x + e.vx * 0.4 * (i > 0) + random.uniform(-30, 30), e.y + e.vy * 0.4 * (i > 0) + random.uniform(-30, 30), i * 0.2))
+                        world["projectiles"].append(Comet(self, e.x + e.vx * 0.4 * (i > 0) + random.uniform(-30, 30), e.y + e.vy * 0.4 * (i > 0) + random.uniform(-30, 30), i * 0.2, R=70))
                 elif w == "LIFE":
                     self.hp = min(self.max_hp, self.hp + 26)
                     SFX_HEAL.play()
@@ -160,9 +161,9 @@ class BlackStarFighter(BaseFighter):
             if int((1.5 - self.state_timer) / 0.36) > self.n:
                 self.n += 1
                 SFX_BOUNCE.play()
-                world["effects"].append(Shock(self.x, self.y, 130, WISHES["LOVE"], 0.3))
+                world["effects"].append(Shock(self.x, self.y, LOVE_R, WISHES["LOVE"], 0.3))
                 for e in living:
-                    if math.hypot(self.x - e.x, self.y - e.y) < 130 + e.radius:
+                    if math.hypot(self.x - e.x, self.y - e.y) < LOVE_R + e.radius:
                         e.receive_damage(10.0 * self.dmg_mult, self, world)
             if self.state_timer <= 0:
                 self.state = "ROAM"

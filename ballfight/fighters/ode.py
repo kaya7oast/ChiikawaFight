@@ -2,7 +2,8 @@
 Ode (400 HP, 2.1s attack bar, 3-move cycle) - big, slow and gentle, until you upset him
 - THUMP: one heavy stomp. The shockwave only hurts where the ring is (18 dmg), and it is slow enough to miss.
 - ROLL: tucks in and rolls for 1.7s, bouncing off walls: 13 dmg and a big shove per hit.
-- BOULDER: throws a huge rock at a marked spot (23 dmg, wide).
+- BOULDER: throws a huge rock at a marked spot (23 dmg, wide). It breaks into 5 smaller rocks that fly out
+  in all directions, 10 dmg each.
 - Passive GENTLE GIANT: takes only 35% knockback. Each quarter of his HP lost makes him more upset: +12% damage.
 Picture: ode.png
 """
@@ -62,7 +63,8 @@ def draw_rock(surf, x, y, r, shape, rot):
 
 
 class Boulder:
-    def __init__(self, owner, tx, ty, dmg):
+    def __init__(self, owner, tx, ty, dmg, split=False):
+        self.split = split
         self.owner, self.sx, self.sy, self.dmg = owner, owner.x, owner.y, dmg
         self.x, self.y = owner.x, owner.y
         self.tx = max(ARENA_RECT.left + 40, min(ARENA_RECT.right - 40, tx))
@@ -87,6 +89,9 @@ class Boulder:
             if e.alive and not e.in_air and math.hypot(e.x - self.tx, e.y - self.ty) < self.R + e.radius * 0.6:
                 e.receive_damage(self.dmg, self.owner, world)
                 e.apply_daze(1.2)
+        a = random.uniform(0, math.tau)
+        for i in range(5 if self.split else 0):
+            world["projectiles"].append(Shard(self.owner, self.tx, self.ty, a + i * math.tau / 5, 10 * self.owner.dmg_mult))
 
     def draw(self, surf):
         u = min(1.0, self.t / self.dur)
@@ -95,6 +100,38 @@ class Boulder:
         z = math.sin(u * math.pi)
         x, y, r = self.sx + (self.tx - self.sx) * u, self.sy + (self.ty - self.sy) * u - z * 170, 27 + z * 9
         draw_rock(surf, x, y, r, self.shape, u * 6)
+
+
+class Shard:
+    """A piece of the broken boulder. Flies straight, bounces off walls, breaks on the first foe."""
+    def __init__(self, owner, x, y, ang, dmg):
+        self.owner, self.dmg, self.t, self.alive = owner, dmg, 0.0, True
+        self.vx, self.vy = math.cos(ang) * 400, math.sin(ang) * 400
+        self.x = max(ARENA_RECT.left + 14, min(ARENA_RECT.right - 14, x + math.cos(ang) * 46))
+        self.y = max(ARENA_RECT.top + 14, min(ARENA_RECT.bottom - 14, y + math.sin(ang) * 46))
+        self.shape = [random.uniform(0.8, 1.15) for _ in range(9)]
+
+    def update(self, dt, enemies, world):
+        self.t += dt
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        if not ARENA_RECT.left + 12 < self.x < ARENA_RECT.right - 12:
+            self.vx = math.copysign(self.vx, ARENA_RECT.centerx - self.x)
+        if not ARENA_RECT.top + 12 < self.y < ARENA_RECT.bottom - 12:
+            self.vy = math.copysign(self.vy, ARENA_RECT.centery - self.y)
+        for e in enemies:
+            if e.alive and not e.in_air and math.hypot(e.x - self.x, e.y - self.y) < e.radius + 12:
+                e.receive_damage(self.dmg, self.owner, world)
+                self.alive = False
+                break
+        if self.t > 1.0:
+            self.alive = False
+        if not self.alive:
+            for _ in range(4):
+                world["particles"].append(Particle(self.x, self.y, (150, 138, 130), 140))
+
+    def draw(self, surf):
+        draw_rock(surf, self.x, self.y, 14, self.shape, self.t * 9)
 
 
 class OdeFighter(BaseFighter):
@@ -133,7 +170,7 @@ class OdeFighter(BaseFighter):
                     world["hazards"].append(QuakeRing(self, self.x, self.y + self.radius * 0.4, 18 * self.dmg_mult))
                 elif self.move == "BOULDER":
                     SFX_WHOOSH.play()
-                    world["projectiles"].append(Boulder(self, near.x + near.vx * 0.4, near.y + near.vy * 0.4, 23 * self.dmg_mult))
+                    world["projectiles"].append(Boulder(self, near.x + near.vx * 0.4, near.y + near.vy * 0.4, 23 * self.dmg_mult, split=True))
                 else:
                     a = math.atan2(near.y - self.y, near.x - self.x)
                     self.dir, self.cds = (math.cos(a), math.sin(a)), {}

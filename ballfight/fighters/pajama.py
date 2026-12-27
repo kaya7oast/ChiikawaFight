@@ -5,7 +5,8 @@ Pajama Party (4 x 115 HP, one shared 2.1s attack bar) - a dance squad that attac
 - BROOM SPIN: all of them spin on the spot with a broom. 20 dmg per broom, +10 for every member already down
   (flat, the +15% and ENCORE do not apply).
 - SING-ALONG: three beats of music notes, one from each dancer (6 dmg, gently homing).
-- Passive ENCORE: for every member down, the others heal 15 and hit 22% harder.
+- Passive ENCORE: for every member down, the others heal 15 and hit 17% harder.
+- SUPER: 8 beats with all four, one beat less for every member down (their lanes get wider).
 """
 import math
 import random
@@ -124,7 +125,7 @@ class PajamaTeam(SquadTeam):
             SFX_HEAL.play()
         self.down = down
         for f in self.fighters:
-            f.dmg_mult = 1.15 * (1.0 + 0.22 * down)   # 1.15 = flat +15% buff on every move
+            f.dmg_mult = 1.15 * (1.0 + 0.17 * down)   # 1.15 = flat +15% buff on every move
         super().update(dt, enemies, world)
 
     def begin(self, world):

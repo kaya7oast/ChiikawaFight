@@ -366,6 +366,17 @@ class StealCoins:
                 pygame.draw.ellipse(surf, (255, 212, 84), (x - w, y - 7, w * 2, 14))
 
 
+def bars_frozen(team):
+    """True while one of the team's main fighters sits in the Witch's toy box."""
+    return team is not None and any(f.sealed > 0 and f.stun_timer > 0 and f.core and f.alive for f in team.fighters)
+
+
+def charge(team, amount):
+    """Every way of filling a SUPER bar goes through here."""
+    if not bars_frozen(team):
+        team.meter = min(METER_MAX, team.meter + amount)
+
+
 def steal(world, victim, thief_team, amount):
     """Take up to `amount` SUPER from the victim's team. thief_team=None: it is just lost. Returns what was taken."""
     vt = victim.team_ref
@@ -377,7 +388,7 @@ def steal(world, victim, thief_team, amount):
     vt.lost = ((old[0] if now - old[1] < 600 else 0.0) + take, now)     # the bar shows this chunk in red
     vt.meter -= take
     if thief_team is not None:
-        thief_team.meter = min(METER_MAX, thief_team.meter + take)
+        charge(thief_team, take)
     a, b = getattr(vt, "bar_rect", None), getattr(thief_team, "bar_rect", None)
     if a and thief_team is not None and b:
         world["effects_top"].append(StealCoins((a.x + a.width * vt.meter / 100, a.centery), (b.x + b.width * thief_team.meter / 100, b.centery), 4))
@@ -409,7 +420,7 @@ def on_damage(victim, attacker, dmg, world):
         st["best"] = max(st["best"], dmg)
         attacker.dealt = getattr(attacker, "dealt", 0.0) + dmg
         if not world.get("super"):
-            va.meter = min(METER_MAX, va.meter + dmg * 0.42 * world.get("charge", 1.0))
+            charge(va, dmg * 0.42 * world.get("charge", 1.0))
         st["combo"] = st["combo"] + 1 if now - st["combo_t"] < 1.1 else 1
         st["combo_t"] = now
         if st["combo"] in (10, 20, 30, 40) and SET["numbers"]:      # one combo call-out at a time
@@ -420,7 +431,7 @@ def on_damage(victim, attacker, dmg, world):
             world["popups"].append(pop)
         st["maxcombo"] = max(st["maxcombo"], st["combo"])
     if vt is not None:
-        vt.meter = min(METER_MAX, vt.meter + dmg * 0.40 * world.get("charge", 1.0))
+        charge(vt, dmg * 0.40 * world.get("charge", 1.0))
     victim.last_hit_by = attacker
 
 
