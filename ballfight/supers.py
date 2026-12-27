@@ -929,6 +929,8 @@ class GoblinSuper(Super):
                             self.loot += 1
                             SFX_COIN.play()
                             f.hp = min(f.max_hp, f.hp + 1.0)
+                            if e.team_ref:
+                                e.team_ref.meter = max(0.0, e.team_ref.meter - 2)
         else:
             if self.drop is None:
                 self.drop = self.near(live)
@@ -947,7 +949,7 @@ class GoblinSuper(Super):
             boom(world, e.x, e.y, 170, (255, 214, 110), 17)
             for o in live:
                 if math.hypot(o.x - e.x, o.y - e.y) < 95 + o.radius:
-                    self.hit(o, 15, world, random.uniform(-800, 800), random.uniform(-800, 800), 1.5)
+                    self.hit(o, 14 + min(16, self.loot * 0.8), world, random.uniform(-800, 800), random.uniform(-800, 800), 1.5)
 
     def draw(self, surf):
         from .fighters.goblin import draw_sack

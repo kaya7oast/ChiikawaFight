@@ -1,6 +1,6 @@
 """
 Goblins (4 x 100 HP, one shared 1.8s attack bar) - thieves
-- ROB: two of them dart in, 9 dmg each, and pinch 7.2 SUPER from the target's bar. Then they leg it.
+- ROB: two of them dart in, 9 dmg each, and pinch 9 SUPER from the target's bar. Then they leg it.
 - GANG UP: everyone piles on for a second (4 dmg a bite) and the victim's attack bar crawls.
 - ROCKS: each lobs a stone at a marked spot (10 dmg).
 - Passive SCATTER: right after stealing they run 60% faster and take 30% less damage.
@@ -102,7 +102,7 @@ class GoblinTeam(SquadTeam):
             if math.hypot(tgt.x - f.x, tgt.y - f.y) < f.radius + tgt.radius + 6 and not tgt.in_air:
                 self.m["done"].add(f)
                 if tgt.receive_damage(9.0 * f.dmg_mult, f, world):
-                    take = min(7.2, tgt.team_ref.meter) if tgt.team_ref else 0.0
+                    take = min(9.0, tgt.team_ref.meter) if tgt.team_ref else 0.0
                     if take:
                         tgt.team_ref.meter -= take
                     self.meter = min(METER_MAX, getattr(self, "meter", 0.0) + take)
